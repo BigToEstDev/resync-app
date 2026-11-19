@@ -1,11 +1,19 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "@fontsource-variable/jetbrains-mono";
 
-/* Dark is a class on <html> - put there by core/theme */
+/* Dark is a class on <html> - put there by core/theme; dark is the default */
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * The palette of ReSync (docs: plan/steps/arc/step_1.md, П 5). Components use only the tokens below -
+ * never a color of their own.
+ */
 @theme inline {
+  --font-sans: "JetBrains Mono Variable", ui-monospace, monospace;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -21,64 +29,105 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-link: var(--link);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+
+  --color-brand-dark: var(--brand-dark);
+  --color-brand-teal: var(--brand-teal);
+  --color-brand-cream: var(--brand-cream);
+  --color-brand-orange: var(--brand-orange);
+  --color-brand-rust: var(--brand-rust);
+  --color-brand-white: var(--brand-white);
+
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
 }
 
-/* The tokens of shadcn (neutral) - a placeholder; the palette of ReSync replaces them (Step 1, П 5) */
+/* The brand - the same in both themes */
 :root {
+  --brand-dark: #001524;
+  --brand-teal: #15616d;
+  --brand-cream: #ffecd1;
+  --brand-orange: #ff7d00;
+  --brand-rust: #78290f;
+  --brand-white: #f0eff8;
+
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
 }
 
+/* Light theme */
+:root {
+  --background: #fff8ee;
+  --foreground: var(--brand-dark);
+  --card: #ffffff;
+  --card-foreground: var(--brand-dark);
+  --popover: #ffffff;
+  --popover-foreground: var(--brand-dark);
+  /* Text on orange is always dark: ~7:1, white would be ~2.6:1 */
+  --primary: var(--brand-orange);
+  --primary-foreground: var(--brand-dark);
+  --secondary: var(--brand-teal);
+  --secondary-foreground: var(--brand-white);
+  --muted: var(--brand-cream);
+  --muted-foreground: #4a5a66;
+  --accent: var(--brand-cream);
+  --accent-foreground: var(--brand-dark);
+  /* Darker than in the dark theme: #E34234 on white is ~4.1:1, below AA */
+  --destructive: #c53a2d;
+  --destructive-foreground: #ffffff;
+  --success: #23864f;
+  --success-foreground: #ffffff;
+  /* Orange is never text on a light background - links and text accents are teal (~7:1) */
+  --link: var(--brand-teal);
+  --border: #e6d9c4;
+  --input: #e6d9c4;
+  --ring: var(--brand-orange);
+}
+
+/* Dark theme - as in script4video */
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --background: var(--brand-dark);
+  --foreground: var(--brand-white);
+  --card: #0a2333;
+  --card-foreground: var(--brand-white);
+  --popover: #0a2333;
+  --popover-foreground: var(--brand-white);
+  --primary: var(--brand-orange);
+  --primary-foreground: var(--brand-dark);
+  --secondary: var(--brand-teal);
+  --secondary-foreground: var(--brand-white);
+  --muted: #0f2a3a;
+  --muted-foreground: #9fb0bc;
+  --accent: color-mix(in srgb, var(--brand-teal) 35%, transparent);
+  --accent-foreground: var(--brand-white);
+  --destructive: #e34234;
+  --destructive-foreground: var(--brand-white);
+  --success: #2fa86b;
+  --success-foreground: var(--brand-dark);
+  --link: var(--brand-orange);
+  --border: #1e3a4a;
+  --input: #1e3a4a;
+  --ring: var(--brand-orange);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background font-sans text-foreground antialiased;
   }
 }

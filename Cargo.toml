@@ -1,0 +1,24 @@
+# The Rust side of ReSync: the Tauri shell and the sync core as separate crates of one workspace -
+# one `target/`, one `Cargo.lock`, one set of release settings.
+[workspace]
+members = ["src-tauri", "crates/resync-core"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "UNLICENSED"
+
+[workspace.dependencies]
+resync-core = { path = "crates/resync-core" }
+log = "0.4"
+
+# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+#
+# No `panic = "abort"` from the template: a panic in the core must fail the one command, not take the
+# app down in the middle of a sync.
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+strip = true

@@ -1,0 +1,6 @@
+dist
+target
+src-tauri
+crates
+package-lock.json
+src/routeTree.gen.ts

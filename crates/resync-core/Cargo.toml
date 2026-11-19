@@ -1,0 +1,9 @@
+[package]
+name = "resync-core"
+description = "The sync core of ReSync: comparing and copying folders, no Tauri"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+log.workspace = true

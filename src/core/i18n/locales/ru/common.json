@@ -1,3 +1,15 @@
 {
-  "app_name": "ReSync"
+  "app_name": "ReSync",
+
+  "action_ok": "ОК",
+  "action_cancel": "Отмена",
+  "action_close": "Закрыть",
+  "action_back": "Назад",
+  "action_next": "Далее",
+  "action_confirm": "Подтвердить",
+  "action_save": "Сохранить",
+  "action_edit": "Изменить",
+  "action_delete": "Удалить",
+
+  "error_unexpected": "Что-то пошло не так. Попробуйте ещё раз."
 }

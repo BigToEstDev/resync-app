@@ -1,0 +1,21 @@
+import enCommon from "./locales/en/common.json";
+import ruCommon from "./locales/ru/common.json";
+
+/**
+ * The strings of the UI: `locales/<language>/<namespace>.json`.
+ *
+ * - `common` - what every screen shares: `action_*` (OK, Cancel, Save...), `error_*`, `app_name`.
+ *   A screen uses these instead of its own copy; its own string only when the text on it differs.
+ * - A feature adds its own namespace (`locales/<language>/<feature>.json`), registered here for every
+ *   language. Keys: `snake_case`, prefixed by the screen inside the namespace (`compare_title`).
+ * - English is the reference: the keys are typed from it (`i18next.d.ts`), and `locales.test.ts` checks
+ *   that every other language has exactly its keys.
+ */
+export const resources = {
+  en: { common: enCommon },
+  ru: { common: ruCommon },
+} as const;
+
+export type Language = keyof typeof resources;
+
+export const defaultNS = "common";

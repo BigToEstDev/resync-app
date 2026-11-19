@@ -1,3 +1,15 @@
 {
-  "app_name": "ReSync"
+  "app_name": "ReSync",
+
+  "action_ok": "OK",
+  "action_cancel": "Cancel",
+  "action_close": "Close",
+  "action_back": "Back",
+  "action_next": "Next",
+  "action_confirm": "Confirm",
+  "action_save": "Save",
+  "action_edit": "Edit",
+  "action_delete": "Delete",
+
+  "error_unexpected": "Something went wrong. Please try again."
 }

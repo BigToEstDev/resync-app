@@ -28,6 +28,8 @@ pub fn run() {
             commands::session::session_get,
             commands::session::session_set_active,
             commands::session::profiles_reorder,
+            commands::settings::settings_get,
+            commands::settings::settings_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

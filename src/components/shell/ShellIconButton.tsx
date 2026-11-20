@@ -9,18 +9,22 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
  * the props to the button, so it can be a trigger (`asChild` of a menu).
  *
  * `hint` replaces the tooltip - why the button is disabled. A disabled button gets no pointer events, so
- * its tooltip hangs on a wrapper.
+ * its tooltip hangs on a wrapper. `tooltipSide` - where the tooltip opens (above by default); with no
+ * room there it flips to the other side.
  */
 export function ShellIconButton({
   icon: Icon,
   label,
   hint,
+  tooltipSide,
   disabled,
   ...props
-}: { icon: LucideIcon; label: string; hint?: string } & Omit<
-  ComponentProps<typeof Button>,
-  "children"
->) {
+}: {
+  icon: LucideIcon;
+  label: string;
+  hint?: string;
+  tooltipSide?: ComponentProps<typeof TooltipContent>["side"];
+} & Omit<ComponentProps<typeof Button>, "children">) {
   const button = (
     <Button variant="ghost" size="icon-sm" aria-label={label} disabled={disabled} {...props}>
       <Icon />
@@ -38,7 +42,7 @@ export function ShellIconButton({
           button
         )}
       </TooltipTrigger>
-      <TooltipContent>{hint ?? label}</TooltipContent>
+      <TooltipContent side={tooltipSide}>{hint ?? label}</TooltipContent>
     </Tooltip>
   );
 }

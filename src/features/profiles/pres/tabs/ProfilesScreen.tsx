@@ -133,6 +133,7 @@ function NewProfileButton({
       icon={Plus}
       label={t("new_profile")}
       hint={limitReached ? t("error_limit_reached", { max: PROFILES_MAX }) : undefined}
+      tooltipSide="bottom"
       disabled={!canCreate}
       onClick={onClick}
     />

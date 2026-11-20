@@ -17,7 +17,7 @@ export interface DeleteDialogState {
 
 export interface ProfilesState {
   status: "loading" | "ready" | "failed";
-  /** Oldest first - the order of the tabs. */
+  /** In the order of the tabs. */
   profiles: Profile[];
   activeId: string | null;
   create: CreateDialogState | null;

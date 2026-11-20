@@ -1,14 +1,20 @@
-use resync_core::profile::{Profile, ProfileId};
+use resync_core::profile::{Profile, ProfileId, arrange};
 use tauri::State;
 
 use crate::error::CommandError;
 use crate::state::{AppState, blocking, lock};
 
-/// Every profile, oldest first - the tabs.
+/// Every profile in the order of the tabs: as the user arranged them, the newer ones after.
 #[tauri::command]
 pub async fn profiles_list(state: State<'_, AppState>) -> Result<Vec<Profile>, CommandError> {
     let profiles = state.profiles.clone();
-    blocking(move || Ok(lock(&profiles).list()?)).await
+    let session = state.session.clone();
+    blocking(move || {
+        let all = lock(&profiles).list()?;
+        let order = lock(&session).load().tab_order;
+        Ok(arrange(all, &order))
+    })
+    .await
 }
 
 #[tauri::command]

@@ -15,6 +15,7 @@ import { DeleteProfileDialog } from "./DeleteProfileDialog";
 import { ProfilesProcessor } from "./ProfilesProcessor";
 import type { ProfilesState } from "./ProfilesState";
 import { ProfileTab } from "./ProfileTab";
+import { TabsDnd } from "./TabsDnd";
 
 /**
  * The tabs of the profiles (section 2) and, under them, what the active profile shows - `children`.
@@ -78,17 +79,23 @@ function Tabs({ state, processor }: { state: ProfilesState; processor: ProfilesP
   }
 
   return (
-    <div role="tablist" className="flex flex-1 items-center gap-1 overflow-x-auto">
-      {state.profiles.map((profile) => (
-        <ProfileTab
-          key={profile.id}
-          profile={profile}
-          active={profile.id === state.activeId}
-          onSelect={() => processor.select(profile.id)}
-          onDelete={() => processor.askDelete(profile)}
-        />
-      ))}
-    </div>
+    <TabsDnd
+      profiles={state.profiles}
+      onMove={(id, targetId) => void processor.moveTo(id, targetId)}
+    >
+      <div role="tablist" className="flex flex-1 items-center gap-1 overflow-x-auto">
+        {state.profiles.map((profile) => (
+          <ProfileTab
+            key={profile.id}
+            profile={profile}
+            active={profile.id === state.activeId}
+            onSelect={() => processor.select(profile.id)}
+            onDelete={() => processor.askDelete(profile)}
+            onMoveBy={(step) => void processor.moveBy(profile.id, step)}
+          />
+        ))}
+      </div>
+    </TabsDnd>
   );
 }
 

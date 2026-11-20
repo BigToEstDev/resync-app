@@ -3,6 +3,12 @@
   "tabs_load_failed": "Could not load the profiles",
   "tab_delete": "Delete the profile",
 
+  "dnd_instructions": "Drag a tab to move it. From the keyboard: Ctrl+Shift+Left or Right on a tab.",
+  "dnd_start": "Moving the tab «{{name}}»",
+  "dnd_over": "The tab «{{name}}» is over «{{target}}»",
+  "dnd_end": "The tab «{{name}}» is moved",
+  "dnd_cancel": "Moving the tab «{{name}}» is cancelled",
+
   "create_name_label": "Name",
   "create_name_placeholder": "Documents backup",
 

@@ -17,7 +17,14 @@ function profile(id: string): Profile {
 class FakeRepository implements ProfileRepository {
   active: string | null = null;
   failDelete: ProfileFailure | null = null;
+  failReorder = false;
+  order: string[] = [];
   private nextId = 100;
+
+  reorder = async (ids: string[]) => {
+    if (this.failReorder) throw new ProfileFailure("unexpected");
+    this.order = ids;
+  };
 
   constructor(public profiles: Profile[] = []) {}
 
@@ -143,5 +150,36 @@ describe("ProfilesProcessor", () => {
       deleting: false,
       error: "unexpected",
     });
+  });
+  it("moves a dropped tab to the place of the target and saves the order", async () => {
+    const repository = new FakeRepository([profile("a"), profile("b"), profile("c")]);
+    const processor = await started(repository);
+
+    await processor.moveTo("a", "c");
+
+    const ids = processor.container.state.profiles.map((p) => p.id);
+    expect(ids).toEqual(["b", "c", "a"]);
+    expect(repository.order).toEqual(["b", "c", "a"]);
+  });
+
+  it("moves a tab by a step from the keyboard, not past the ends", async () => {
+    const repository = new FakeRepository([profile("a"), profile("b")]);
+    const processor = await started(repository);
+
+    await processor.moveBy("a", -1);
+    expect(repository.order).toEqual([]);
+
+    await processor.moveBy("a", 1);
+    expect(processor.container.state.profiles.map((p) => p.id)).toEqual(["b", "a"]);
+  });
+
+  it("puts the tabs back when the order is not saved", async () => {
+    const repository = new FakeRepository([profile("a"), profile("b")]);
+    repository.failReorder = true;
+    const processor = await started(repository);
+
+    await processor.moveTo("b", "a");
+
+    expect(processor.container.state.profiles.map((p) => p.id)).toEqual(["a", "b"]);
   });
 });

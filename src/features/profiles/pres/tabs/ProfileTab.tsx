@@ -1,3 +1,6 @@
+import type { KeyboardEvent } from "react";
+import { useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -5,34 +8,57 @@ import { cn } from "@/lib/utils";
 
 import type { Profile } from "../../domain/Profile";
 
-/** One tab: the name selects the profile, the cross on its right asks to delete it. */
+/**
+ * One tab: the name selects the profile, the cross on its right asks to delete it. The whole tab is
+ * dragged to another place (`TabsDnd`); from the keyboard - Ctrl+Shift+Left / Right on the name.
+ */
 export function ProfileTab({
   profile,
   active,
   onSelect,
   onDelete,
+  onMoveBy,
 }: {
   profile: Profile;
   active: boolean;
   onSelect: () => void;
   onDelete: () => void;
+  onMoveBy: (step: number) => void;
 }) {
   const { t } = useTranslation("profiles");
+  // Only the pointer listeners: the keyboard moves the tab by its own keys, so Space and Enter stay a click
+  const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
+    id: profile.id,
+  });
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!event.ctrlKey || !event.shiftKey) return;
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      onMoveBy(event.key === "ArrowLeft" ? -1 : 1);
+    }
+  };
 
   return (
     <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      {...listeners}
       className={cn(
         "flex h-7 shrink-0 items-center rounded-(--radius-tab) text-sm transition-colors",
         active
           ? "bg-secondary text-secondary-foreground"
           : "text-muted-foreground hover:bg-muted hover:text-foreground",
+        isDragging && "z-10 cursor-grabbing shadow-md",
       )}
     >
       <button
         type="button"
         role="tab"
         aria-selected={active}
+        aria-keyshortcuts="Control+Shift+ArrowLeft Control+Shift+ArrowRight"
         onClick={onSelect}
+        onKeyDown={onKeyDown}
         title={profile.name}
         className="h-full max-w-48 truncate rounded-(--radius-tab) pr-1 pl-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >

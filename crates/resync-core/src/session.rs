@@ -1,4 +1,4 @@
-//! What the app restores on the next launch: the active tab for now.
+//! What the app restores on the next launch: the active tab and the order of the tabs.
 
 use std::io;
 use std::path::PathBuf;
@@ -13,6 +13,10 @@ use crate::profile::ProfileId;
 pub struct Session {
     /// May point to a profile deleted since - the UI falls back to the first tab.
     pub active_profile: Option<ProfileId>,
+    /// The order of the tabs as the user arranged it; see `profile::arrange`. Absent in a file of an
+    /// older version - then the order of creation.
+    #[serde(default)]
+    pub tab_order: Vec<ProfileId>,
 }
 
 /// The session as one file. A missing or broken file is an empty session: losing the active tab is not
@@ -54,10 +58,20 @@ mod tests {
         let store = FsSessionStore::new(dir.path().join("session.json"));
         let session = Session {
             active_profile: Some(ProfileId::new()),
+            tab_order: vec![ProfileId::new(), ProfileId::new()],
         };
 
         store.save(&session).unwrap();
         assert_eq!(store.load(), session);
+    }
+
+    #[test]
+    fn a_file_without_the_order_has_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("session.json");
+        std::fs::write(&path, br#"{ "activeProfile": null }"#).unwrap();
+
+        assert_eq!(FsSessionStore::new(&path).load(), Session::default());
     }
 
     #[test]

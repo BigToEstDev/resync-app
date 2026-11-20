@@ -42,6 +42,23 @@ export class ProfilesProcessor implements Processor<ProfilesState, NoEffect> {
     this.rememberActive(id);
   }
 
+  /** Puts the tab `id` where the tab `targetId` is - a tab dropped onto another. */
+  moveTo(id: string, targetId: string): Promise<void> {
+    const profiles = this.container.state.profiles;
+    return this.move(
+      profiles.findIndex((p) => p.id === id),
+      profiles.findIndex((p) => p.id === targetId),
+    );
+  }
+
+  /** Moves the tab `id` by `step` places: -1 to the left, 1 to the right - from the keyboard. */
+  moveBy(id: string, step: number): Promise<void> {
+    const profiles = this.container.state.profiles;
+    const from = profiles.findIndex((p) => p.id === id);
+    const to = Math.min(Math.max(from + step, 0), profiles.length - 1);
+    return this.move(from, to);
+  }
+
   canCreate(): boolean {
     const { status, profiles } = this.container.state;
     return status === "ready" && profiles.length < PROFILES_MAX;
@@ -133,6 +150,27 @@ export class ProfilesProcessor implements Processor<ProfilesState, NoEffect> {
 
       scope.reduce((s) => ({ ...s, profiles, activeId, remove: null }));
       if (activeId !== before.activeId) this.rememberActive(activeId);
+    });
+  }
+
+  // The tabs move at once; the order is saved after. Not saved - they go back, and the cause is logged
+  private move(from: number, to: number): Promise<void> {
+    const before = this.container.state.profiles;
+    if (from < 0 || to < 0 || from === to) return Promise.resolve();
+
+    const after = [...before];
+    const [moved] = after.splice(from, 1);
+    after.splice(to, 0, moved);
+
+    this.container.reduce((s) => ({ ...s, profiles: after }));
+    return this.container.launch(async (scope) => {
+      try {
+        await this.repository.reorder(after.map((p) => p.id));
+      } catch (error) {
+        this.errorLog.unexpected("profiles.reorder", error);
+        // Only if nothing has changed the tabs since - a later move or a new profile wins
+        scope.reduce((s) => (s.profiles === after ? { ...s, profiles: before } : s));
+      }
     });
   }
 

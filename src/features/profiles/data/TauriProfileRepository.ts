@@ -39,6 +39,10 @@ export class TauriProfileRepository implements ProfileRepository {
     return call("profiles_list");
   }
 
+  reorder(ids: string[]): Promise<void> {
+    return call("profiles_reorder", { ids });
+  }
+
   create(name: string): Promise<Profile> {
     return call("profile_create", { name });
   }

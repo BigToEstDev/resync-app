@@ -25,6 +25,7 @@ pub fn run() {
             commands::profiles::profile_delete,
             commands::session::session_get,
             commands::session::session_set_active,
+            commands::session::profiles_reorder,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

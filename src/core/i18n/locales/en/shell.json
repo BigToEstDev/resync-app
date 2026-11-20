@@ -5,8 +5,6 @@
   "window_maximize": "Maximize",
   "window_restore": "Restore",
 
-  "tabs_new": "New sync",
-
   "card_title": "Sync",
   "tree_title": "Differences",
   "tree_empty": "Compare the folders to see the differences"

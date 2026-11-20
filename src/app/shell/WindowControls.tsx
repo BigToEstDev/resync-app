@@ -2,8 +2,8 @@ import { Copy, Minus, Square, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useAppContainer } from "@/app/AppContainerContext";
+import { ShellIconButton } from "@/components/shell/ShellIconButton";
 
-import { ShellIconButton } from "./ShellIconButton";
 import { useWindowMaximized } from "./useWindowMaximized";
 
 /** Minimize, maximize / restore and close - for Windows and Linux; macOS keeps its own buttons. */

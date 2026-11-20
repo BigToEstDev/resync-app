@@ -10,6 +10,8 @@
   "action_save": "Сохранить",
   "action_edit": "Изменить",
   "action_delete": "Удалить",
+  "action_create": "Создать",
+  "action_retry": "Повторить",
 
   "error_unexpected": "Что-то пошло не так. Попробуйте ещё раз."
 }

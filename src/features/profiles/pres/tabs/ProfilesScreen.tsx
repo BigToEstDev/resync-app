@@ -1,0 +1,114 @@
+import type { ReactNode } from "react";
+import { Plus } from "lucide-react";
+import { useTranslation } from "react-i18next";
+
+import { useAppContainer } from "@/app/AppContainerContext";
+import { Section } from "@/components/shell/Section";
+import { ShellIconButton } from "@/components/shell/ShellIconButton";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useProcessor } from "@/core/mvi/useProcessor";
+
+import { PROFILES_MAX, type Profile } from "../../domain/Profile";
+import { CreateProfileDialog } from "./CreateProfileDialog";
+import { DeleteProfileDialog } from "./DeleteProfileDialog";
+import { ProfilesProcessor } from "./ProfilesProcessor";
+import type { ProfilesState } from "./ProfilesState";
+import { ProfileTab } from "./ProfileTab";
+
+/**
+ * The tabs of the profiles (section 2) and, under them, what the active profile shows - `children`.
+ * No profiles - an empty strip with its `+`, nothing under it.
+ */
+export function ProfilesScreen({ children }: { children: (profile: Profile) => ReactNode }) {
+  const { profiles, errorLog } = useAppContainer();
+  const [state, processor] = useProcessor(() => new ProfilesProcessor(profiles, errorLog));
+  const active = state.profiles.find((p) => p.id === state.activeId);
+
+  return (
+    <div className="flex h-full flex-col gap-shell">
+      <Section className="flex h-9 shrink-0 items-center gap-1 rounded-(--radius-section-top) p-1">
+        <Tabs state={state} processor={processor} />
+        <NewProfileButton
+          canCreate={processor.canCreate()}
+          limitReached={state.profiles.length >= PROFILES_MAX}
+          onClick={() => processor.openCreate()}
+        />
+      </Section>
+
+      {active && <div className="min-h-0 flex-1">{children(active)}</div>}
+
+      <CreateProfileDialog
+        dialog={state.create}
+        onNameChange={(name) => processor.changeName(name)}
+        onSubmit={() => void processor.submitCreate()}
+        onClose={() => processor.closeCreate()}
+      />
+      <DeleteProfileDialog
+        dialog={state.remove}
+        onConfirm={() => void processor.confirmDelete()}
+        onClose={() => processor.closeDelete()}
+      />
+    </div>
+  );
+}
+
+function Tabs({ state, processor }: { state: ProfilesState; processor: ProfilesProcessor }) {
+  const { t } = useTranslation(["profiles", "common"]);
+
+  if (state.status === "loading") {
+    return (
+      <div className="flex flex-1 items-center gap-1" aria-busy>
+        <Skeleton className="h-7 w-32 rounded-(--radius-tab)" />
+        <Skeleton className="h-7 w-24 rounded-(--radius-tab)" />
+      </div>
+    );
+  }
+
+  if (state.status === "failed") {
+    return (
+      <div className="flex flex-1 items-center gap-2 px-2 text-sm text-destructive">
+        {t("tabs_load_failed")}
+        <Button variant="ghost" size="sm" onClick={() => void processor.load()}>
+          {t("common:action_retry")}
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div role="tablist" className="flex flex-1 items-center gap-1 overflow-x-auto">
+      {state.profiles.map((profile) => (
+        <ProfileTab
+          key={profile.id}
+          profile={profile}
+          active={profile.id === state.activeId}
+          onSelect={() => processor.select(profile.id)}
+          onDelete={() => processor.askDelete(profile)}
+        />
+      ))}
+    </div>
+  );
+}
+
+function NewProfileButton({
+  canCreate,
+  limitReached,
+  onClick,
+}: {
+  canCreate: boolean;
+  limitReached: boolean;
+  onClick: () => void;
+}) {
+  const { t } = useTranslation("profiles");
+
+  return (
+    <ShellIconButton
+      icon={Plus}
+      label={t("new_profile")}
+      hint={limitReached ? t("error_limit_reached", { max: PROFILES_MAX }) : undefined}
+      disabled={!canCreate}
+      onClick={onClick}
+    />
+  );
+}

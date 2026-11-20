@@ -1,10 +1,10 @@
 import { useDefaultLayout } from "react-resizable-panels";
 import { useTranslation } from "react-i18next";
 
+import { Section } from "@/components/shell/Section";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 
 import { CARD_PANEL, TREE_PANEL_ID, WORKSPACE_LAYOUT_ID } from "./layout";
-import { Section } from "./Section";
 
 /**
  * The card of the sync (section 3) on the left and the tree of differences (section 1) on the right, with

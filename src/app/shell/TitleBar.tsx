@@ -2,6 +2,7 @@ import { Menu } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useAppContainer } from "@/app/AppContainerContext";
+import { ShellIconButton } from "@/components/shell/ShellIconButton";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,7 +11,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
-import { ShellIconButton } from "./ShellIconButton";
 import { WindowControls } from "./WindowControls";
 
 /**

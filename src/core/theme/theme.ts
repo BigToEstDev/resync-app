@@ -1,8 +1,8 @@
 import { createStore } from "zustand/vanilla";
 
 /**
- * Light, dark or by the system; dark until the user chooses. The choice itself is not kept yet - that
- * comes with the settings screen.
+ * Light, dark or by the system; dark until the user chooses. The choice is kept in the settings
+ * (`features/settings`), which set it here at the start and on a change.
  */
 export type ThemeMode = "system" | "light" | "dark";
 

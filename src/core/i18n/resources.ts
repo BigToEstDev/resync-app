@@ -1,10 +1,12 @@
 import enCard from "./locales/en/card.json";
 import enCommon from "./locales/en/common.json";
 import enProfiles from "./locales/en/profiles.json";
+import enSettings from "./locales/en/settings.json";
 import enShell from "./locales/en/shell.json";
 import ruCard from "./locales/ru/card.json";
 import ruCommon from "./locales/ru/common.json";
 import ruProfiles from "./locales/ru/profiles.json";
+import ruSettings from "./locales/ru/settings.json";
 import ruShell from "./locales/ru/shell.json";
 
 /**
@@ -18,10 +20,25 @@ import ruShell from "./locales/ru/shell.json";
  *   that every other language has exactly its keys.
  */
 export const resources = {
-  en: { common: enCommon, shell: enShell, profiles: enProfiles, card: enCard },
-  ru: { common: ruCommon, shell: ruShell, profiles: ruProfiles, card: ruCard },
+  en: {
+    common: enCommon,
+    shell: enShell,
+    profiles: enProfiles,
+    card: enCard,
+    settings: enSettings,
+  },
+  ru: {
+    common: ruCommon,
+    shell: ruShell,
+    profiles: ruProfiles,
+    card: ruCard,
+    settings: ruSettings,
+  },
 } as const;
 
 export type Language = keyof typeof resources;
+
+/** The languages the app has, in the order of the list in the settings. */
+export const LANGUAGES = Object.keys(resources) as Language[];
 
 export const defaultNS = "common";

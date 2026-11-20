@@ -1,0 +1,21 @@
+{
+  "title": "Settings",
+  "description": "The settings of the app: changes apply and are saved at once.",
+
+  "option_system": "System",
+
+  "section_appearance": "Appearance",
+
+  "theme_title": "Theme",
+  "theme_description": "How the app looks",
+  "theme_light": "Light",
+  "theme_dark": "Dark",
+
+  "language_title": "Language",
+  "language_description": "The language of the interface",
+  "language_en": "English",
+  "language_ru": "Русский",
+
+  "load_failed": "Could not load the settings",
+  "save_failed": "Could not save the setting"
+}

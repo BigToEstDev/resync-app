@@ -5,6 +5,8 @@ import { TauriWindowService } from "@/core/window/TauriWindowService";
 import type { WindowService } from "@/core/window/WindowService";
 import { TauriProfileRepository } from "@/features/profiles/data/TauriProfileRepository";
 import type { ProfileRepository } from "@/features/profiles/domain/ProfileRepository";
+import { TauriSettingsRepository } from "@/features/settings/data/TauriSettingsRepository";
+import type { SettingsRepository } from "@/features/settings/domain/SettingsRepository";
 import { TauriSyncCardRepository } from "@/features/sync-card/data/TauriSyncCardRepository";
 import type { SyncCardRepository } from "@/features/sync-card/domain/SyncCardRepository";
 
@@ -20,6 +22,7 @@ export interface AppContainer {
   folderPicker: FolderPicker;
   profiles: ProfileRepository;
   syncCard: SyncCardRepository;
+  settings: SettingsRepository;
 }
 
 export function createAppContainer(): AppContainer {
@@ -29,5 +32,6 @@ export function createAppContainer(): AppContainer {
     folderPicker: new TauriFolderPicker(),
     profiles: new TauriProfileRepository(),
     syncCard: new TauriSyncCardRepository(),
+    settings: new TauriSettingsRepository(),
   };
 }

@@ -1,4 +1,5 @@
-import { Menu } from "lucide-react";
+import { useState } from "react";
+import { Menu, Settings } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useAppContainer } from "@/app/AppContainerContext";
@@ -9,6 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { SettingsDialog } from "@/features/settings/pres/dialog/SettingsDialog";
 import { cn } from "@/lib/utils";
 
 import { WindowControls } from "./WindowControls";
@@ -20,9 +22,10 @@ import { WindowControls } from "./WindowControls";
  * element itself, so the name carries it too. On macOS the system buttons sit on the left over the bar.
  */
 export function TitleBar() {
-  const { t } = useTranslation(["shell", "common"]);
+  const { t } = useTranslation(["shell", "settings", "common"]);
   const { window } = useAppContainer();
   const macos = window.platform === "macos";
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   return (
     <header
@@ -34,9 +37,13 @@ export function TitleBar() {
           <ShellIconButton icon={Menu} label={t("title_menu")} />
         </DropdownMenuTrigger>
         <DropdownMenuContent className="min-w-48">
-          <DropdownMenuItem disabled>{t("title_menu_empty")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
+            <Settings />
+            {t("settings:title")}
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
 
       <span data-tauri-drag-region className="flex-1 text-sm text-muted-foreground">
         {t("common:app_name")}

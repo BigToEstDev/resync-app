@@ -1,0 +1,21 @@
+{
+  "title": "Настройки",
+  "description": "Настройки приложения: изменения применяются и сохраняются сразу.",
+
+  "option_system": "Как в системе",
+
+  "section_appearance": "Внешний вид",
+
+  "theme_title": "Тема",
+  "theme_description": "Как выглядит приложение",
+  "theme_light": "Светлая",
+  "theme_dark": "Тёмная",
+
+  "language_title": "Язык",
+  "language_description": "Язык интерфейса",
+  "language_en": "English",
+  "language_ru": "Русский",
+
+  "load_failed": "Не удалось загрузить настройки",
+  "save_failed": "Не удалось сохранить настройку"
+}

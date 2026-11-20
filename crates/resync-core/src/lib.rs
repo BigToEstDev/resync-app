@@ -5,5 +5,6 @@
 
 pub mod profile;
 pub mod session;
+pub mod settings;
 
 mod json_file;

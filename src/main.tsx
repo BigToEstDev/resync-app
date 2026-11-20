@@ -7,6 +7,7 @@ import { createAppContainer } from "@/app/container";
 import { createAppRouter } from "@/app/router";
 import "@/core/i18n/i18n";
 import { installTheme } from "@/core/theme/theme";
+import { applySavedSettings } from "@/features/settings/pres/applySettings";
 import "./index.css";
 
 installTheme();
@@ -14,10 +15,13 @@ installTheme();
 const container = createAppContainer();
 const router = createAppRouter(container);
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <AppContainerProvider container={container}>
-      <RouterProvider router={router} />
-    </AppContainerProvider>
-  </React.StrictMode>,
-);
+// The saved theme and language first: the window never shows the defaults for a moment
+void applySavedSettings(container.settings, container.errorLog).then(() => {
+  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+    <React.StrictMode>
+      <AppContainerProvider container={container}>
+        <RouterProvider router={router} />
+      </AppContainerProvider>
+    </React.StrictMode>,
+  );
+});

@@ -18,12 +18,13 @@ import { ProfileTab } from "./ProfileTab";
 
 /**
  * The tabs of the profiles (section 2) and, under them, what the active profile shows - `children`.
- * No profiles - an empty strip with its `+`, nothing under it.
+ * Shown always: no profile yet (none, or still loading) - `null`, and the sections under the tabs are
+ * empty.
  */
-export function ProfilesScreen({ children }: { children: (profile: Profile) => ReactNode }) {
+export function ProfilesScreen({ children }: { children: (profile: Profile | null) => ReactNode }) {
   const { profiles, errorLog } = useAppContainer();
   const [state, processor] = useProcessor(() => new ProfilesProcessor(profiles, errorLog));
-  const active = state.profiles.find((p) => p.id === state.activeId);
+  const active = state.profiles.find((p) => p.id === state.activeId) ?? null;
 
   return (
     <div className="flex h-full flex-col gap-shell">
@@ -36,7 +37,7 @@ export function ProfilesScreen({ children }: { children: (profile: Profile) => R
         />
       </Section>
 
-      {active && <div className="min-h-0 flex-1">{children(active)}</div>}
+      <div className="min-h-0 flex-1">{children(active)}</div>
 
       <CreateProfileDialog
         dialog={state.create}

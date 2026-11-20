@@ -1,0 +1,15 @@
+{
+  "source_label": "Source",
+  "destination_label": "Destination",
+  "folder_placeholder": "Choose a folder",
+
+  "direction_one_way": "One way: from the source to the destination",
+  "direction_two_way": "Both ways",
+  "swap": "Swap the source and the destination",
+
+  "load_failed": "Could not load the profile",
+
+  "error_same_path": "The source and the destination are the same folder",
+  "error_nested_path": "One folder is inside the other",
+  "error_not_found": "This profile no longer exists"
+}

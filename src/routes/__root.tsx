@@ -1,6 +1,7 @@
 import { createRootRouteWithContext, Outlet } from "@tanstack/react-router";
 
 import type { AppContainer } from "@/app/container";
+import { AppShell } from "@/app/shell/AppShell";
 
 /**
  * What every route gets in `beforeLoad` and loaders: the same container the screens get through React
@@ -16,8 +17,8 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 
 function Root() {
   return (
-    <div className="h-screen">
+    <AppShell>
       <Outlet />
-    </div>
+    </AppShell>
   );
 }

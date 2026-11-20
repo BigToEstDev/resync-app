@@ -1,16 +1,21 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useTranslation } from "react-i18next";
 
-// The start of the app - a placeholder until the first feature screen takes its place
+import { Workspace } from "@/app/shell/Workspace";
+import { ProfilesScreen } from "@/features/profiles/pres/tabs/ProfilesScreen";
+import { SyncCard } from "@/features/sync-card/pres/card/SyncCard";
+
+// The start of the app: the tabs of the profiles, the card and the tree of the active one - empty while
+// there is none
 export const Route = createFileRoute("/")({
   component: Start,
 });
 
 function Start() {
-  const { t } = useTranslation();
   return (
-    <main className="flex h-full items-center justify-center">
-      <h1 className="text-2xl">{t("app_name")}</h1>
-    </main>
+    <ProfilesScreen>
+      {(profile) => (
+        <Workspace card={profile && <SyncCard key={profile.id} profileId={profile.id} />} />
+      )}
+    </ProfilesScreen>
   );
 }

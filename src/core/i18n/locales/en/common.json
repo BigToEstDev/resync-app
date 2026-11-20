@@ -10,6 +10,8 @@
   "action_save": "Save",
   "action_edit": "Edit",
   "action_delete": "Delete",
+  "action_create": "Create",
+  "action_retry": "Retry",
 
   "error_unexpected": "Something went wrong. Please try again."
 }

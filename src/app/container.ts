@@ -1,4 +1,12 @@
+import type { FolderPicker } from "@/core/dialog/FolderPicker";
+import { TauriFolderPicker } from "@/core/dialog/TauriFolderPicker";
 import { ConsoleErrorLog, type ErrorLog } from "@/core/log/ErrorLog";
+import { TauriWindowService } from "@/core/window/TauriWindowService";
+import type { WindowService } from "@/core/window/WindowService";
+import { TauriProfileRepository } from "@/features/profiles/data/TauriProfileRepository";
+import type { ProfileRepository } from "@/features/profiles/domain/ProfileRepository";
+import { TauriSyncCardRepository } from "@/features/sync-card/data/TauriSyncCardRepository";
+import type { SyncCardRepository } from "@/features/sync-card/domain/SyncCardRepository";
 
 /**
  * Everything screens and routes depend on, built once in one place - the composition root. Screens get
@@ -8,10 +16,18 @@ import { ConsoleErrorLog, type ErrorLog } from "@/core/log/ErrorLog";
  */
 export interface AppContainer {
   errorLog: ErrorLog;
+  window: WindowService;
+  folderPicker: FolderPicker;
+  profiles: ProfileRepository;
+  syncCard: SyncCardRepository;
 }
 
 export function createAppContainer(): AppContainer {
   return {
     errorLog: new ConsoleErrorLog(),
+    window: new TauriWindowService(),
+    folderPicker: new TauriFolderPicker(),
+    profiles: new TauriProfileRepository(),
+    syncCard: new TauriSyncCardRepository(),
   };
 }

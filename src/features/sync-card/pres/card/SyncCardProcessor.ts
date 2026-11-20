@@ -1,0 +1,96 @@
+import type { FolderPicker } from "@/core/dialog/FolderPicker";
+import type { ErrorLog } from "@/core/log/ErrorLog";
+import { ScreenContainer, type NoEffect, type Processor } from "@/core/mvi/ScreenContainer";
+
+import { syncCardFailureKind } from "../../domain/SyncCardFailure";
+import type { SyncCardRepository } from "../../domain/SyncCardRepository";
+import {
+  swapped,
+  toggledDirection,
+  withFolder,
+  type FolderSide,
+  type SyncPair,
+} from "../../domain/SyncPair";
+import { initialSyncCardState, type SyncCardState } from "./SyncCardState";
+
+/**
+ * The card of one profile: its two folders and the way between them. Every change is saved at once and
+ * shown as the core saved it; a refused one leaves the card as it was, with the reason.
+ */
+export class SyncCardProcessor implements Processor<SyncCardState, NoEffect> {
+  readonly container = new ScreenContainer<SyncCardState, NoEffect>(initialSyncCardState);
+
+  constructor(
+    private readonly profileId: string,
+    private readonly repository: SyncCardRepository,
+    private readonly folderPicker: FolderPicker,
+    private readonly errorLog: ErrorLog,
+  ) {}
+
+  start(): void {
+    void this.load();
+  }
+
+  load(): Promise<void> {
+    this.container.reduce((s) => ({ ...s, status: "loading", error: null }));
+    return this.container.launch(async (scope) => {
+      try {
+        const pair = await this.repository.get(this.profileId);
+        scope.reduce((s) => ({ ...s, status: "ready", pair }));
+      } catch (error) {
+        this.errorLog.unexpected("syncCard.load", error);
+        scope.reduce((s) => ({ ...s, status: "failed" }));
+      }
+    });
+  }
+
+  pickFolder(side: FolderSide): Promise<void> {
+    if (!this.idle()) return Promise.resolve();
+    const from = this.container.state.pair[side];
+
+    this.container.reduce((s) => ({ ...s, picking: side }));
+    return this.container.launch(async (scope) => {
+      let chosen: string | null;
+      try {
+        chosen = await this.folderPicker.pick(from);
+      } catch (error) {
+        this.errorLog.unexpected("syncCard.pickFolder", error);
+        scope.reduce((s) => ({ ...s, picking: null, error: { side, kind: "unexpected" } }));
+        return;
+      }
+      scope.reduce((s) => ({ ...s, picking: null }));
+      if (chosen === null || !scope.isActive()) return;
+      await this.save(withFolder(this.container.state.pair, side, chosen), side);
+    });
+  }
+
+  toggleDirection(): Promise<void> {
+    if (!this.idle()) return Promise.resolve();
+    return this.save(toggledDirection(this.container.state.pair), null);
+  }
+
+  swap(): Promise<void> {
+    if (!this.idle()) return Promise.resolve();
+    return this.save(swapped(this.container.state.pair), null);
+  }
+
+  private idle(): boolean {
+    const { status, picking, saving } = this.container.state;
+    return status === "ready" && picking === null && !saving;
+  }
+
+  /** `side` - the field the change is about: a refusal is shown under it. */
+  private save(next: SyncPair, side: FolderSide | null): Promise<void> {
+    this.container.reduce((s) => ({ ...s, saving: true, error: null }));
+    return this.container.launch(async (scope) => {
+      try {
+        const pair = await this.repository.update(this.profileId, next);
+        scope.reduce((s) => ({ ...s, pair, saving: false }));
+      } catch (error) {
+        const kind = syncCardFailureKind(error);
+        if (kind === "unexpected") this.errorLog.unexpected("syncCard.save", error);
+        scope.reduce((s) => ({ ...s, saving: false, error: { side, kind } }));
+      }
+    });
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "new_profile": "New profile",
+  "tabs_load_failed": "Could not load the profiles",
+  "tab_delete": "Delete the profile",
+
+  "dnd_instructions": "Drag a tab to move it. From the keyboard: Ctrl+Shift+Left or Right on a tab.",
+  "dnd_start": "Moving the tab «{{name}}»",
+  "dnd_over": "The tab «{{name}}» is over «{{target}}»",
+  "dnd_end": "The tab «{{name}}» is moved",
+  "dnd_cancel": "Moving the tab «{{name}}» is cancelled",
+
+  "create_name_label": "Name",
+  "create_name_placeholder": "Documents backup",
+
+  "delete_title": "Delete the profile «{{name}}»?",
+  "delete_description": "The profile and its settings are deleted for good. The files in its folders stay as they are.",
+
+  "error_empty_name": "Enter a name",
+  "error_name_too_long": "No more than {{max}} characters",
+  "error_duplicate_name": "A profile with this name already exists",
+  "error_limit_reached": "No more than {{max}} profiles",
+  "error_not_found": "This profile no longer exists"
+}

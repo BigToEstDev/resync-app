@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useDefaultLayout } from "react-resizable-panels";
 import { useTranslation } from "react-i18next";
 
@@ -9,8 +10,10 @@ import { CARD_PANEL, TREE_PANEL_ID, WORKSPACE_LAYOUT_ID } from "./layout";
 /**
  * The card of the sync (section 3) on the left and the tree of differences (section 1) on the right, with
  * a draggable border between them. The width is kept between launches (localStorage of the webview).
+ *
+ * `card` - the card of the active profile; none - the section is empty, with its title only.
  */
-export function Workspace() {
+export function Workspace({ card }: { card?: ReactNode }) {
   const { t } = useTranslation("shell");
   const { defaultLayout, onLayoutChanged } = useDefaultLayout({ id: WORKSPACE_LAYOUT_ID });
 
@@ -27,8 +30,8 @@ export function Workspace() {
         minSize={CARD_PANEL.minSize}
         maxSize={CARD_PANEL.maxSize}
       >
-        <Section className="h-full p-4">
-          <h2 className="text-sm text-muted-foreground">{t("card_title")}</h2>
+        <Section className="h-full overflow-y-auto p-4">
+          {card ?? <h2 className="text-sm text-muted-foreground">{t("card_title")}</h2>}
         </Section>
       </ResizablePanel>
 

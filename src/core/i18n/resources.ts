@@ -1,7 +1,9 @@
+import enCard from "./locales/en/card.json";
 import enCommon from "./locales/en/common.json";
-import ruCommon from "./locales/ru/common.json";
 import enProfiles from "./locales/en/profiles.json";
 import enShell from "./locales/en/shell.json";
+import ruCard from "./locales/ru/card.json";
+import ruCommon from "./locales/ru/common.json";
 import ruProfiles from "./locales/ru/profiles.json";
 import ruShell from "./locales/ru/shell.json";
 
@@ -16,8 +18,8 @@ import ruShell from "./locales/ru/shell.json";
  *   that every other language has exactly its keys.
  */
 export const resources = {
-  en: { common: enCommon, shell: enShell, profiles: enProfiles },
-  ru: { common: ruCommon, shell: ruShell, profiles: ruProfiles },
+  en: { common: enCommon, shell: enShell, profiles: enProfiles, card: enCard },
+  ru: { common: ruCommon, shell: ruShell, profiles: ruProfiles, card: ruCard },
 } as const;
 
 export type Language = keyof typeof resources;

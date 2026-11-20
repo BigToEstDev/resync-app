@@ -1,0 +1,109 @@
+import { ArrowDown, ArrowDownUp, RefreshCw } from "lucide-react";
+import { useTranslation } from "react-i18next";
+
+import { useAppContainer } from "@/app/AppContainerContext";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useProcessor } from "@/core/mvi/useProcessor";
+
+import type { FolderSide } from "../../domain/SyncPair";
+import { failureText } from "./failureText";
+import { FolderField } from "./FolderField";
+import { RoundIconButton } from "./RoundIconButton";
+import { SyncCardProcessor } from "./SyncCardProcessor";
+import type { SyncCardState } from "./SyncCardState";
+
+/**
+ * The card of a profile (section 3): the source and the destination one over the other, the direction in
+ * the middle between them, the swap on the right. Made anew for every profile (`key`).
+ */
+export function SyncCard({ profileId }: { profileId: string }) {
+  const { t } = useTranslation(["card", "common"]);
+  const { syncCard, folderPicker, errorLog } = useAppContainer();
+  const [state, processor] = useProcessor(
+    () => new SyncCardProcessor(profileId, syncCard, folderPicker, errorLog),
+  );
+
+  if (state.status === "loading") return <CardSkeleton />;
+
+  if (state.status === "failed") {
+    return (
+      <div className="flex flex-col items-start gap-2 text-sm text-destructive">
+        {t("load_failed")}
+        <Button variant="ghost" size="sm" onClick={() => void processor.load()}>
+          {t("common:action_retry")}
+        </Button>
+      </div>
+    );
+  }
+
+  const busy = state.picking !== null || state.saving;
+  const errorOf = (side: FolderSide | null) =>
+    state.error && state.error.side === side ? failureText(t, state.error.kind) : null;
+  const field = (side: FolderSide) => (
+    <FolderField
+      id={`folder-${side}`}
+      label={t(side === "source" ? "source_label" : "destination_label")}
+      path={state.pair[side]}
+      placeholder={t("folder_placeholder")}
+      error={errorOf(side)}
+      busy={state.picking === side}
+      disabled={busy}
+      onPick={() => void processor.pickFolder(side)}
+    />
+  );
+
+  return (
+    <div className="grid gap-2">
+      {field("source")}
+      <Between state={state} busy={busy} processor={processor} />
+      {field("destination")}
+      {errorOf(null) && <p className="text-sm text-destructive">{errorOf(null)}</p>}
+    </div>
+  );
+}
+
+function Between({
+  state,
+  busy,
+  processor,
+}: {
+  state: SyncCardState;
+  busy: boolean;
+  processor: SyncCardProcessor;
+}) {
+  const { t } = useTranslation("card");
+  const oneWay = state.pair.direction === "oneWay";
+
+  return (
+    <div className="relative flex items-center justify-center">
+      <RoundIconButton
+        look="ring"
+        icon={oneWay ? ArrowDown : ArrowDownUp}
+        label={t(oneWay ? "direction_one_way" : "direction_two_way")}
+        disabled={busy}
+        onClick={() => void processor.toggleDirection()}
+      />
+      <RoundIconButton
+        look="small"
+        icon={RefreshCw}
+        label={t("swap")}
+        disabled={busy}
+        onClick={() => void processor.swap()}
+        className="absolute right-2"
+      />
+    </div>
+  );
+}
+
+function CardSkeleton() {
+  return (
+    <div className="grid gap-2" aria-busy>
+      <Skeleton className="h-3 w-20" />
+      <Skeleton className="h-11 w-full rounded-lg" />
+      <Skeleton className="mx-auto size-11 rounded-full" />
+      <Skeleton className="h-3 w-24" />
+      <Skeleton className="h-11 w-full rounded-lg" />
+    </div>
+  );
+}

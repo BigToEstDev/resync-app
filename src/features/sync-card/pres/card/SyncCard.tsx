@@ -5,6 +5,7 @@ import { useAppContainer } from "@/app/AppContainerContext";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProcessor } from "@/core/mvi/useProcessor";
+import { useDelayedFlag } from "@/hooks/useDelayedFlag";
 
 import type { FolderSide } from "../../domain/SyncPair";
 import { failureText } from "./failureText";
@@ -12,6 +13,9 @@ import { FolderField } from "./FolderField";
 import { RoundIconButton } from "./RoundIconButton";
 import { SyncCardProcessor } from "./SyncCardProcessor";
 import type { SyncCardState } from "./SyncCardState";
+
+/** A save quicker than this shows no busy look: the controls do not blink. */
+const BUSY_LOOK_DELAY_MS = 300;
 
 /**
  * The card of a profile (section 3): the source and the destination one over the other, the direction in
@@ -23,6 +27,8 @@ export function SyncCard({ profileId }: { profileId: string }) {
   const [state, processor] = useProcessor(
     () => new SyncCardProcessor(profileId, syncCard, folderPicker, errorLog),
   );
+  // The processor ignores clicks while busy at once; the controls look busy only when it lasts
+  const busy = useDelayedFlag(state.picking !== null || state.saving, BUSY_LOOK_DELAY_MS);
 
   if (state.status === "loading") return <CardSkeleton />;
 
@@ -37,7 +43,6 @@ export function SyncCard({ profileId }: { profileId: string }) {
     );
   }
 
-  const busy = state.picking !== null || state.saving;
   const errorOf = (side: FolderSide | null) =>
     state.error && state.error.side === side ? failureText(t, state.error.kind) : null;
   const field = (side: FolderSide) => (

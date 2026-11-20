@@ -46,6 +46,12 @@ export default defineConfig(() => ({
     },
   },
 
+  build: {
+    // A desktop app: the bundle is read from the disk, not downloaded, so the web's 500 kB budget does
+    // not apply. The warning still catches a jump in size
+    chunkSizeWarningLimit: 1000,
+  },
+
   // Unit tests: processors and the pieces of core/ - plain typescript, no dom needed
   test: {
     environment: "node",

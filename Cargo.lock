@@ -3023,6 +3023,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3030,6 +3031,12 @@ name = "resync-core"
 version = "0.1.0"
 dependencies = [
  "log",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "uuid",
 ]
 
 [[package]]

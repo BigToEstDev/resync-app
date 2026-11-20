@@ -1,4 +1,11 @@
+mod commands;
+mod error;
 mod logging;
+mod state;
+
+use tauri::Manager;
+
+use crate::state::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -7,6 +14,18 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let data_dir = app.path().app_data_dir()?;
+            app.manage(AppState::new(&data_dir));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::profiles::profiles_list,
+            commands::profiles::profile_create,
+            commands::profiles::profile_delete,
+            commands::session::session_get,
+            commands::session::session_set_active,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { X } from "lucide-react";
@@ -14,12 +14,15 @@ import type { Profile } from "../../domain/Profile";
  */
 export function ProfileTab({
   profile,
+  index,
   active,
   onSelect,
   onDelete,
   onMoveBy,
 }: {
   profile: Profile;
+  /** The place in the strip: the active tab is scrolled into view when it moves too. */
+  index: number;
   active: boolean;
   onSelect: () => void;
   onDelete: () => void;
@@ -31,6 +34,18 @@ export function ProfileTab({
     id: profile.id,
   });
 
+  const node = useRef<HTMLDivElement | null>(null);
+  const setRef = (element: HTMLDivElement | null) => {
+    node.current = element;
+    setNodeRef(element);
+  };
+
+  // The active tab is always seen: after the start, a click, a new profile, a move
+  useEffect(() => {
+    if (!active) return;
+    node.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  }, [active, index]);
+
   const onKeyDown = (event: KeyboardEvent) => {
     if (!event.ctrlKey || !event.shiftKey) return;
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
@@ -41,7 +56,7 @@ export function ProfileTab({
 
   return (
     <div
-      ref={setNodeRef}
+      ref={setRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       {...listeners}
       className={cn(

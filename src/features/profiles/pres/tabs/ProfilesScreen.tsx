@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -8,6 +8,7 @@ import { ShellIconButton } from "@/components/shell/ShellIconButton";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProcessor } from "@/core/mvi/useProcessor";
+import { useHorizontalWheel } from "@/hooks/useHorizontalWheel";
 
 import { PROFILES_MAX, type Profile } from "../../domain/Profile";
 import { CreateProfileDialog } from "./CreateProfileDialog";
@@ -83,19 +84,36 @@ function Tabs({ state, processor }: { state: ProfilesState; processor: ProfilesP
       profiles={state.profiles}
       onMove={(id, targetId) => void processor.moveTo(id, targetId)}
     >
-      <div role="tablist" className="flex flex-1 items-center gap-1 overflow-x-auto">
-        {state.profiles.map((profile) => (
+      <TabStrip>
+        {state.profiles.map((profile, index) => (
           <ProfileTab
             key={profile.id}
             profile={profile}
+            index={index}
             active={profile.id === state.activeId}
             onSelect={() => processor.select(profile.id)}
             onDelete={() => processor.askDelete(profile)}
             onMoveBy={(step) => void processor.moveBy(profile.id, step)}
           />
         ))}
-      </div>
+      </TabStrip>
     </TabsDnd>
+  );
+}
+
+/** The row of the tabs: scrolls sideways by the wheel, with no scrollbar. */
+function TabStrip({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useHorizontalWheel(ref);
+
+  return (
+    <div
+      ref={ref}
+      role="tablist"
+      className="scrollbar-none flex flex-1 items-center gap-1 overflow-x-auto"
+    >
+      {children}
+    </div>
   );
 }
 

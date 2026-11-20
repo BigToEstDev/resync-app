@@ -11,6 +11,8 @@ pub enum CommandError {
     DuplicateName,
     LimitReached { max: usize },
     NotFound,
+    SamePath,
+    NestedPath,
     Unexpected,
 }
 
@@ -30,6 +32,8 @@ impl From<ProfileError> for CommandError {
             ProfileError::DuplicateName => Self::DuplicateName,
             ProfileError::LimitReached { max } => Self::LimitReached { max },
             ProfileError::NotFound => Self::NotFound,
+            ProfileError::SamePath => Self::SamePath,
+            ProfileError::NestedPath => Self::NestedPath,
             ProfileError::Io(e) => Self::unexpected("profiles", e),
         }
     }

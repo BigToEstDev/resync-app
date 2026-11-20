@@ -23,6 +23,8 @@ pub fn run() {
             commands::profiles::profiles_list,
             commands::profiles::profile_create,
             commands::profiles::profile_delete,
+            commands::profiles::profile_get,
+            commands::profiles::profile_update_sync,
             commands::session::session_get,
             commands::session::session_set_active,
             commands::session::profiles_reorder,

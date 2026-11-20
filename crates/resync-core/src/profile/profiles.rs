@@ -1,4 +1,4 @@
-use super::{Profile, ProfileError, ProfileId, ProfileName, ProfileStore};
+use super::{Profile, ProfileError, ProfileId, ProfileName, ProfileStore, SyncPair};
 
 /// The most profiles - open tabs - the app keeps.
 pub const MAX_PROFILES: usize = 16;
@@ -36,6 +36,19 @@ impl<S: ProfileStore> Profiles<S> {
         Ok(profile)
     }
 
+    pub fn get(&self, id: ProfileId) -> Result<Profile, ProfileError> {
+        self.store.load(id)
+    }
+
+    /// Replaces the folders and the direction of a profile; a pair that may not be synced is not saved.
+    pub fn update_sync(&self, id: ProfileId, sync: SyncPair) -> Result<Profile, ProfileError> {
+        sync.validate()?;
+        let mut profile = self.store.load(id)?;
+        profile.sync = sync;
+        self.store.save(&profile)?;
+        Ok(profile)
+    }
+
     pub fn delete(&self, id: ProfileId) -> Result<(), ProfileError> {
         self.store.remove(id)
     }
@@ -56,8 +69,21 @@ mod tests {
             Ok(self.0.borrow().clone())
         }
 
+        fn load(&self, id: ProfileId) -> Result<Profile, ProfileError> {
+            self.0
+                .borrow()
+                .iter()
+                .find(|p| p.id == id)
+                .cloned()
+                .ok_or(ProfileError::NotFound)
+        }
+
         fn save(&self, profile: &Profile) -> Result<(), ProfileError> {
-            self.0.borrow_mut().push(profile.clone());
+            let mut profiles = self.0.borrow_mut();
+            match profiles.iter_mut().find(|p| p.id == profile.id) {
+                Some(existing) => *existing = profile.clone(),
+                None => profiles.push(profile.clone()),
+            }
             Ok(())
         }
 
@@ -114,5 +140,47 @@ mod tests {
         let profiles = profiles();
         assert!(matches!(profiles.create(""), Err(ProfileError::EmptyName)));
         assert!(profiles.list().unwrap().is_empty());
+    }
+
+    #[test]
+    fn updates_the_folders_and_the_direction() {
+        let profiles = profiles();
+        let docs = profiles.create("Docs").unwrap();
+        let sync = SyncPair {
+            source: Some("/data/docs".into()),
+            destination: Some("/backup/docs".into()),
+            direction: crate::profile::SyncDirection::TwoWay,
+        };
+
+        let updated = profiles.update_sync(docs.id, sync.clone()).unwrap();
+
+        assert_eq!(updated.sync, sync);
+        assert_eq!(profiles.get(docs.id).unwrap().sync, sync);
+        assert_eq!(profiles.list().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_pair_that_may_not_be_synced_is_not_saved() {
+        let profiles = profiles();
+        let docs = profiles.create("Docs").unwrap();
+        let nested = SyncPair {
+            source: Some("/data".into()),
+            destination: Some("/data/docs".into()),
+            ..SyncPair::default()
+        };
+
+        assert!(matches!(
+            profiles.update_sync(docs.id, nested),
+            Err(ProfileError::NestedPath)
+        ));
+        assert_eq!(profiles.get(docs.id).unwrap().sync, SyncPair::default());
+    }
+
+    #[test]
+    fn updating_an_absent_profile_is_not_found() {
+        assert!(matches!(
+            profiles().update_sync(ProfileId::new(), SyncPair::default()),
+            Err(ProfileError::NotFound)
+        ));
     }
 }

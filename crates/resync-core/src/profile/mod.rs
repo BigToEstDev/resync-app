@@ -8,6 +8,7 @@ mod name;
 mod order;
 mod profiles;
 mod store;
+mod sync_pair;
 
 pub use error::ProfileError;
 pub use fs_store::FsProfileStore;
@@ -16,3 +17,4 @@ pub use name::{MAX_NAME_CHARS, ProfileName};
 pub use order::arrange;
 pub use profiles::{MAX_PROFILES, Profiles};
 pub use store::ProfileStore;
+pub use sync_pair::{SyncDirection, SyncPair};

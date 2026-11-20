@@ -1,4 +1,4 @@
-use resync_core::profile::{Profile, ProfileId, arrange};
+use resync_core::profile::{Profile, ProfileId, SyncPair, arrange};
 use tauri::State;
 
 use crate::error::CommandError;
@@ -31,4 +31,23 @@ pub async fn profile_delete(state: State<'_, AppState>, id: String) -> Result<()
     let id = ProfileId::parse(&id).ok_or(CommandError::NotFound)?;
     let profiles = state.profiles.clone();
     blocking(move || Ok(lock(&profiles).delete(id)?)).await
+}
+
+#[tauri::command]
+pub async fn profile_get(state: State<'_, AppState>, id: String) -> Result<Profile, CommandError> {
+    let id = ProfileId::parse(&id).ok_or(CommandError::NotFound)?;
+    let profiles = state.profiles.clone();
+    blocking(move || Ok(lock(&profiles).get(id)?)).await
+}
+
+/// Replaces the folders and the direction; `samePath` / `nestedPath` when they may not be synced.
+#[tauri::command]
+pub async fn profile_update_sync(
+    state: State<'_, AppState>,
+    id: String,
+    sync: SyncPair,
+) -> Result<Profile, CommandError> {
+    let id = ProfileId::parse(&id).ok_or(CommandError::NotFound)?;
+    let profiles = state.profiles.clone();
+    blocking(move || Ok(lock(&profiles).update_sync(id, sync)?)).await
 }

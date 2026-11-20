@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::ProfileName;
+use super::{ProfileName, SyncPair};
 
 /// The id of a profile; also the name of its file, so renaming a profile never moves the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -32,7 +32,7 @@ impl std::fmt::Display for ProfileId {
     }
 }
 
-/// A sync profile: one tab of the app. The folders and the settings come with the sync card.
+/// A sync profile: one tab of the app - its name and what it syncs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
@@ -40,6 +40,9 @@ pub struct Profile {
     pub name: ProfileName,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
+    /// Absent in a file written before the card - then empty, one way.
+    #[serde(default)]
+    pub sync: SyncPair,
 }
 
 impl Profile {
@@ -48,6 +51,7 @@ impl Profile {
             id: ProfileId::new(),
             name,
             created_at: OffsetDateTime::now_utc(),
+            sync: SyncPair::default(),
         }
     }
 }

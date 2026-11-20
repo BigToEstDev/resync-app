@@ -15,6 +15,10 @@ pub enum ProfileError {
     LimitReached { max: usize },
     #[error("there is no such profile")]
     NotFound,
+    #[error("the source and the destination are the same folder")]
+    SamePath,
+    #[error("one folder is inside the other")]
+    NestedPath,
     #[error("the profiles could not be read or written: {0}")]
     Io(#[from] io::Error),
 }

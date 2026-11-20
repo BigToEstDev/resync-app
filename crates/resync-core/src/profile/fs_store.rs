@@ -57,6 +57,12 @@ impl ProfileStore for FsProfileStore {
         Ok(profiles)
     }
 
+    fn load(&self, id: ProfileId) -> Result<Profile, ProfileError> {
+        json_file::read::<ProfileFile>(&self.path_of(id))?
+            .map(|file| file.profile)
+            .ok_or(ProfileError::NotFound)
+    }
+
     fn save(&self, profile: &Profile) -> Result<(), ProfileError> {
         let file = ProfileFile {
             version: FORMAT_VERSION,
@@ -135,5 +141,29 @@ mod tests {
 
         let text = fs::read_to_string(dir.path().join(format!("{}.json", docs.id))).unwrap();
         assert!(text.contains("\"version\": 1"));
+    }
+
+    #[test]
+    fn loads_one_profile_and_a_file_without_the_pair() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = FsProfileStore::new(dir.path());
+        let docs = profile("Docs");
+        store.save(&docs).unwrap();
+        assert_eq!(store.load(docs.id).unwrap(), docs);
+        assert!(matches!(
+            store.load(ProfileId::new()),
+            Err(ProfileError::NotFound)
+        ));
+
+        // Written before the card: no `sync`
+        let old = ProfileId::new();
+        let text = format!(
+            r#"{{ "version": 1, "id": "{old}", "name": "Old", "createdAt": "2026-11-20T00:00:00Z" }}"#
+        );
+        fs::write(dir.path().join(format!("{old}.json")), text).unwrap();
+        assert_eq!(
+            store.load(old).unwrap().sync,
+            crate::profile::SyncPair::default()
+        );
     }
 }

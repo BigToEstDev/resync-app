@@ -14,9 +14,15 @@ export function SyncTabs() {
   const { t } = useTranslation("shell");
 
   return (
-    <Section className="flex shrink-0 items-center gap-1 p-1">
+    <Section className="flex shrink-0 items-center gap-1 rounded-(--radius-section-top) p-1">
       <div role="tablist" className="flex flex-1 items-center gap-1 overflow-x-auto">
-        <Button role="tab" aria-selected variant="secondary" size="sm">
+        <Button
+          role="tab"
+          aria-selected
+          variant="secondary"
+          size="sm"
+          className="rounded-(--radius-tab)"
+        >
           {t("tabs_new")}
         </Button>
       </div>

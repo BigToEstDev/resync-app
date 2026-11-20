@@ -1,0 +1,13 @@
+{
+  "title_menu": "Меню",
+  "title_menu_empty": "Здесь пока пусто",
+  "window_minimize": "Свернуть",
+  "window_maximize": "Развернуть",
+  "window_restore": "Восстановить",
+
+  "tabs_new": "Новая синхронизация",
+
+  "card_title": "Синхронизация",
+  "tree_title": "Отличия",
+  "tree_empty": "Сравните папки, чтобы увидеть отличия"
+}

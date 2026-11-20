@@ -1,7 +1,15 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window: the core of Tauri, the system picker of files and folders, showing a file in the file manager",
+  "description": "The main window: the core of Tauri, the custom title bar (drag, minimize, maximize, close), the system picker of files and folders, showing a file in the file manager",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:allow-open", "opener:allow-reveal-item-in-dir"]
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "dialog:allow-open",
+    "opener:allow-reveal-item-in-dir"
+  ]
 }

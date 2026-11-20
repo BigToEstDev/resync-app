@@ -1,4 +1,6 @@
 import { ConsoleErrorLog, type ErrorLog } from "@/core/log/ErrorLog";
+import { TauriWindowService } from "@/core/window/TauriWindowService";
+import type { WindowService } from "@/core/window/WindowService";
 
 /**
  * Everything screens and routes depend on, built once in one place - the composition root. Screens get
@@ -8,10 +10,12 @@ import { ConsoleErrorLog, type ErrorLog } from "@/core/log/ErrorLog";
  */
 export interface AppContainer {
   errorLog: ErrorLog;
+  window: WindowService;
 }
 
 export function createAppContainer(): AppContainer {
   return {
     errorLog: new ConsoleErrorLog(),
+    window: new TauriWindowService(),
   };
 }

@@ -48,6 +48,9 @@
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
+
+  /* The padding of the window and the gap between its sections: p-shell, gap-shell */
+  --spacing-shell: 0.5rem;
 }
 
 /* The brand - the same in both themes */
@@ -62,11 +65,11 @@
   --radius: 0.625rem;
 }
 
-/* Light theme */
+/* Light theme. The background is lighter than the sections (cards) on it */
 :root {
-  --background: #fff8ee;
+  --background: #ffffff;
   --foreground: var(--brand-dark);
-  --card: #ffffff;
+  --card: #fff4e4;
   --card-foreground: var(--brand-dark);
   --popover: #ffffff;
   --popover-foreground: var(--brand-dark);
@@ -91,11 +94,11 @@
   --ring: var(--brand-orange);
 }
 
-/* Dark theme - as in script4video */
+/* Dark theme - as in script4video. The background is lighter than the sections (cards) on it */
 .dark {
-  --background: var(--brand-dark);
+  --background: #16384a;
   --foreground: var(--brand-white);
-  --card: #0a2333;
+  --card: var(--brand-dark);
   --card-foreground: var(--brand-white);
   --popover: #0a2333;
   --popover-foreground: var(--brand-white);

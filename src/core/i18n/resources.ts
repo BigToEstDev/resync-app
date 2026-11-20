@@ -1,5 +1,7 @@
 import enCommon from "./locales/en/common.json";
 import ruCommon from "./locales/ru/common.json";
+import enShell from "./locales/en/shell.json";
+import ruShell from "./locales/ru/shell.json";
 
 /**
  * The strings of the UI: `locales/<language>/<namespace>.json`.
@@ -12,8 +14,8 @@ import ruCommon from "./locales/ru/common.json";
  *   that every other language has exactly its keys.
  */
 export const resources = {
-  en: { common: enCommon },
-  ru: { common: ruCommon },
+  en: { common: enCommon, shell: enShell },
+  ru: { common: ruCommon, shell: ruShell },
 } as const;
 
 export type Language = keyof typeof resources;

@@ -3037,6 +3037,7 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "uuid",
+ "walkdir",
 ]
 
 [[package]]

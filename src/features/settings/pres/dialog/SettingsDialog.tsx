@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useAppContainer } from "@/app/AppContainerContext";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProcessor } from "@/core/mvi/useProcessor";
 import { cn } from "@/lib/utils";
@@ -80,11 +81,13 @@ function SettingsPanel() {
         })}
       </nav>
 
-      <div className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-6">
-        <h2 className="text-lg font-medium">{t(`section_${state.section}`)}</h2>
-        <DialogDescription className="sr-only">{t("description")}</DialogDescription>
-        <SectionContent state={state} processor={processor} />
-      </div>
+      <ScrollArea className="min-w-0 flex-1">
+        <div className="flex flex-col gap-4 p-6">
+          <h2 className="text-lg font-medium">{t(`section_${state.section}`)}</h2>
+          <DialogDescription className="sr-only">{t("description")}</DialogDescription>
+          <SectionContent state={state} processor={processor} />
+        </div>
+      </ScrollArea>
     </>
   );
 }

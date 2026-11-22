@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { Section } from "@/components/shell/Section";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 import { CARD_PANEL, TREE_PANEL_ID, WORKSPACE_LAYOUT_ID } from "./layout";
 
@@ -31,8 +32,12 @@ export function Workspace({ card, tree }: { card?: ReactNode; tree?: ReactNode }
         minSize={CARD_PANEL.minSize}
         maxSize={CARD_PANEL.maxSize}
       >
-        <Section className="h-full overflow-y-auto p-4">
-          {card ?? <h2 className="text-sm text-muted-foreground">{t("card_title")}</h2>}
+        <Section className="h-full">
+          <ScrollArea className="h-full">
+            <div className="p-4">
+              {card ?? <h2 className="text-sm text-muted-foreground">{t("card_title")}</h2>}
+            </div>
+          </ScrollArea>
         </Section>
       </ResizablePanel>
 

@@ -9,6 +9,8 @@ import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ScrollArea } from "@/components/ui/scroll-area";
+
 import { ROOT_NODE_ID, type DiffNode } from "../../domain/DiffNode";
 import { DiffRow } from "./DiffRow";
 import type { DiffProcessor } from "./DiffProcessor";
@@ -75,32 +77,35 @@ export function DiffTreeView({
   virtualizerRef.current = virtualizer;
 
   return (
-    <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
-      <div
-        {...tree.getContainerProps(t("shell:tree_title"))}
-        className="relative w-full outline-none"
-        style={{ height: virtualizer.getTotalSize() }}
-      >
-        {virtualizer.getVirtualItems().map((row) => {
-          const item: ItemInstance<DiffNode> | undefined = items[row.index];
-          if (!item) return null;
-          return (
-            <DiffRow
-              key={item.getId()}
-              item={item}
-              style={{
-                position: "absolute",
-                top: 0,
-                left: 0,
-                width: "100%",
-                height: ROW_HEIGHT_PX,
-                transform: `translateY(${row.start}px)`,
-              }}
-            />
-          );
-        })}
+    // The scrollbar lies over the content: the rows keep clear of it
+    <ScrollArea viewportRef={scrollRef} className="min-h-0 flex-1">
+      <div className="pr-3">
+        <div
+          {...tree.getContainerProps(t("shell:tree_title"))}
+          className="relative w-full outline-none"
+          style={{ height: virtualizer.getTotalSize() }}
+        >
+          {virtualizer.getVirtualItems().map((row) => {
+            const item: ItemInstance<DiffNode> | undefined = items[row.index];
+            if (!item) return null;
+            return (
+              <DiffRow
+                key={item.getId()}
+                item={item}
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  width: "100%",
+                  height: ROW_HEIGHT_PX,
+                  transform: `translateY(${row.start}px)`,
+                }}
+              />
+            );
+          })}
+        </div>
       </div>
-    </div>
+    </ScrollArea>
   );
 }
 

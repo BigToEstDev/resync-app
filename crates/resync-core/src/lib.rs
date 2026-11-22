@@ -9,5 +9,6 @@ pub mod fs_name;
 pub mod profile;
 pub mod session;
 pub mod settings;
+pub mod sync;
 
 mod json_file;

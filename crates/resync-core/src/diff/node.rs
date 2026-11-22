@@ -9,12 +9,12 @@ use serde::{Deserialize, Serialize, Serializer};
 /// The index of a node in its tree; the root is [`NodeId::ROOT`]. Valid only for the tree it came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct NodeId(pub(super) u32);
+pub struct NodeId(pub(crate) u32);
 
 impl NodeId {
     pub const ROOT: Self = Self(0);
 
-    pub(super) fn index(self) -> usize {
+    pub(crate) fn index(self) -> usize {
         self.0 as usize
     }
 }
@@ -91,7 +91,7 @@ pub struct ChangeCounts {
 }
 
 impl ChangeCounts {
-    pub(super) fn count(&mut self, action: &Action) {
+    pub(crate) fn count(&mut self, action: &Action) {
         match action {
             Action::Add => self.add += 1,
             Action::Delete => self.delete += 1,
@@ -101,11 +101,16 @@ impl ChangeCounts {
         }
     }
 
-    pub(super) fn merge(&mut self, other: ChangeCounts) {
+    pub(crate) fn merge(&mut self, other: ChangeCounts) {
         self.add += other.add;
         self.delete += other.delete;
         self.update += other.update;
         self.skip += other.skip;
+    }
+
+    /// Added, deleted and updated - what the sync does something to; not the skipped ones.
+    pub fn changed(&self) -> u64 {
+        self.add + self.delete + self.update
     }
 
     pub fn is_empty(&self) -> bool {
@@ -118,21 +123,21 @@ impl ChangeCounts {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiffNode {
-    pub(super) id: NodeId,
+    pub(crate) id: NodeId,
     #[serde(skip)]
-    pub(super) parent: Option<NodeId>,
+    pub(crate) parent: Option<NodeId>,
     /// The name to show; [`Self::os_name`] is the real one, also when it is not valid Unicode.
-    pub(super) name: String,
+    pub(crate) name: String,
     #[serde(skip)]
-    pub(super) os_name: OsString,
-    pub(super) kind: NodeKind,
-    pub(super) action: Action,
+    pub(crate) os_name: OsString,
+    pub(crate) kind: NodeKind,
+    pub(crate) action: Action,
     /// The file in the source / the destination; `None` for a folder, a link or a missing side.
-    pub(super) source: Option<FileMeta>,
-    pub(super) destination: Option<FileMeta>,
-    pub(super) changes: ChangeCounts,
+    pub(crate) source: Option<FileMeta>,
+    pub(crate) destination: Option<FileMeta>,
+    pub(crate) changes: ChangeCounts,
     #[serde(rename = "hasChildren", serialize_with = "has_any")]
-    pub(super) children: Vec<NodeId>,
+    pub(crate) children: Vec<NodeId>,
 }
 
 fn has_any<S: Serializer>(children: &[NodeId], serializer: S) -> Result<S::Ok, S::Error> {
@@ -154,6 +159,11 @@ impl DiffNode {
 
     pub fn action(&self) -> &Action {
         &self.action
+    }
+
+    /// Added, deleted or updated itself - the sync does something to it.
+    pub fn is_changed(&self) -> bool {
+        matches!(self.action, Action::Add | Action::Delete | Action::Update)
     }
 
     pub fn changes(&self) -> ChangeCounts {

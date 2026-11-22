@@ -1,6 +1,6 @@
 //! The diff tree: every node of the result in one list, the UI loads it folder by folder.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::{ChangeCounts, DiffNode, NodeId};
 
@@ -9,12 +9,34 @@ use super::{ChangeCounts, DiffNode, NodeId};
 #[derive(Debug, Clone)]
 pub struct DiffTree {
     nodes: Vec<DiffNode>,
+    roots: Roots,
+}
+
+/// The folders the tree was built of - the sync works on these, not on what the profile has now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Roots {
+    pub source: PathBuf,
+    pub destination: PathBuf,
 }
 
 impl DiffTree {
-    pub(super) fn new(nodes: Vec<DiffNode>) -> Self {
+    pub(super) fn new(nodes: Vec<DiffNode>, roots: Roots) -> Self {
         debug_assert!(!nodes.is_empty(), "a tree has its root");
-        Self { nodes }
+        Self { nodes, roots }
+    }
+
+    pub fn roots(&self) -> &Roots {
+        &self.roots
+    }
+
+    /// Every node, the root first; a node's index is its [`NodeId`].
+    pub(crate) fn nodes(&self) -> &[DiffNode] {
+        &self.nodes
+    }
+
+    /// The node under `root` of a side: `root` + [`Self::relative_path`].
+    pub(crate) fn path_in(&self, root: &Path, id: NodeId) -> Option<PathBuf> {
+        self.relative_path(id).map(|relative| root.join(relative))
     }
 
     pub fn root(&self) -> &DiffNode {

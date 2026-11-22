@@ -8,7 +8,7 @@ use std::thread;
 
 use super::merge::merge;
 use super::scan::{ScanDir, scan};
-use super::{Comparer, DiffError, DiffTree};
+use super::{Comparer, DiffError, DiffTree, Roots};
 use crate::cancel::CancelToken;
 use crate::profile::SyncPair;
 
@@ -21,10 +21,11 @@ pub fn build(
     cancel: &CancelToken,
     scanned: &AtomicU64,
 ) -> Result<DiffTree, DiffError> {
-    let (Some(source), Some(destination)) = (&pair.source, &pair.destination) else {
+    let (Some(source_root), Some(destination_root)) = (&pair.source, &pair.destination) else {
         return Err(DiffError::NotChosen);
     };
     pair.validate()?;
+    let (source, destination) = (source_root.as_path(), destination_root.as_path());
     check_source(source)?;
     let destination_exists = check_destination(destination)?;
 
@@ -54,7 +55,11 @@ pub fn build(
         return Err(DiffError::Cancelled);
     }
     let (source, destination) = first_failure(source, destination)?;
-    Ok(merge(source, destination, comparer))
+    let roots = Roots {
+        source: source_root.clone(),
+        destination: destination_root.clone(),
+    };
+    Ok(merge(source, destination, comparer, roots))
 }
 
 fn check_source(path: &Path) -> Result<(), DiffError> {

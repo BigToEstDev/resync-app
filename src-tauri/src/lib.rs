@@ -1,4 +1,5 @@
 mod commands;
+mod diffs;
 mod error;
 mod logging;
 mod state;
@@ -20,6 +21,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            commands::diff::diff_build,
+            commands::diff::diff_children,
+            commands::diff::diff_cancel,
             commands::profiles::profiles_list,
             commands::profiles::profile_create,
             commands::profiles::profile_delete,

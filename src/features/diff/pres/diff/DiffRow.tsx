@@ -15,7 +15,7 @@ import { ChangeCountsView } from "./ChangeCountsView";
 const INDENT_PX = 16;
 
 /**
- * One row of the tree: the status column - the checkbox and the action, the name with its level, the
+ * One row of the tree: the status column - the checkbox «exclude» and the action, the name with its level, the
  * counts of a folder. The whole row is tinted by the action while it is synced; a skipped, unchanged,
  * excluded or partly excluded node is not. `checkable` - the checkbox can be clicked now.
  */
@@ -32,7 +32,8 @@ export function DiffRow({
   const checked = item.getCheckedState();
   const look = actionLook(node.action);
   const folder = node.kind === "folder";
-  const tinted = look.row && checked === CheckedState.Checked;
+  // A clear checkbox - the node is synced
+  const tinted = look.row && checked === CheckedState.Unchecked;
 
   return (
     <div

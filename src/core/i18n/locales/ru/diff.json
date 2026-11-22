@@ -23,7 +23,7 @@
   "sync": "Синхронизировать",
   "syncing": "Синхронизация… {{done}} из {{total}}",
   "sync_progress_label": "Ход синхронизации",
-  "check_label": "Синхронизировать {{name}}",
+  "check_label": "Исключить {{name}}",
 
   "sync_done": "Синхронизировано: {{count}}",
   "sync_cancelled": "Синхронизация остановлена. Сделано: {{count}}",

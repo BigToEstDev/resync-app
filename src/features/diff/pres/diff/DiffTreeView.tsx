@@ -30,7 +30,7 @@ const ROOT_ID = String(ROOT_NODE_ID);
  * anew for every build (`key`); `showAll` reloads the open folders in place. Opens as it was left: the
  * same folders open, scrolled to the same place - once they are loaded again.
  *
- * The checkboxes are the core's (`checks`): the tree only shows them and sends a click - its own
+ * The checkboxes mark what is excluded. They are the core's (`checks`): the tree only shows them and sends a click - its own
  * propagation would load every folder below a clicked one. `checkable` - they can be clicked now.
  */
 export function DiffTreeView({
@@ -162,9 +162,10 @@ export function DiffTreeView({
   );
 }
 
+/** The checkbox marks what is left out: checked - excluded, clear - synced. */
 const CHECKED_STATES: Record<CheckState, CheckedState> = {
-  included: CheckedState.Checked,
-  excluded: CheckedState.Unchecked,
+  included: CheckedState.Unchecked,
+  excluded: CheckedState.Checked,
   partial: CheckedState.Indeterminate,
 };
 

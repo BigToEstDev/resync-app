@@ -23,7 +23,7 @@
   "sync": "Sync",
   "syncing": "Syncing… {{done}} of {{total}}",
   "sync_progress_label": "Sync progress",
-  "check_label": "Sync {{name}}",
+  "check_label": "Exclude {{name}}",
 
   "sync_done": "Synced: {{count}}",
   "sync_cancelled": "The sync was stopped. Done: {{count}}",

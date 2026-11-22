@@ -1,0 +1,15 @@
+import type { DiffNode } from "./DiffNode";
+
+/** The diff of a profile's folders, kept by the core. Every method fails with a `DiffFailure`. */
+export interface DiffRepository {
+  /**
+   * Scans the folders and keeps their diff; returns its root. `onProgress` gets the number of entries read
+   * so far. A build started for the profile before is cancelled; this one fails with `cancelled` when it is
+   * cancelled or replaced.
+   */
+  build(profileId: string, onProgress: (scanned: number) => void): Promise<DiffNode>;
+  /** The children of a folder of the ready diff; the unchanged ones only with `withUnchanged`. */
+  children(profileId: string, nodeId: number, withUnchanged: boolean): Promise<DiffNode[]>;
+  /** Stops the build and forgets the diff. */
+  cancel(profileId: string): Promise<void>;
+}

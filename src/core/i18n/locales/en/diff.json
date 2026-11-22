@@ -1,0 +1,22 @@
+{
+  "show_differences": "Show differences",
+  "scanning": "Scanning… {{count}}",
+  "show_all": "Show all",
+  "no_differences": "The folders are the same",
+  "loading_item": "Loading…",
+
+  "status_add": "Will be copied",
+  "status_delete": "Will be deleted",
+  "status_update": "Will be replaced",
+  "status_unchanged": "Unchanged",
+  "skip_link": "A link: left as it is",
+  "skip_unreadable": "Could not be read: {{message}}",
+
+  "changes_label": "Copied: {{add}}, deleted: {{delete}}, replaced: {{update}}, skipped: {{skip}}",
+
+  "error_folders_not_chosen": "Choose the source and the destination",
+  "error_source_missing": "The source folder does not exist",
+  "error_source_not_folder": "The source is not a folder",
+  "error_destination_not_folder": "The destination is not a folder",
+  "error_folder_unreadable": "Could not read the folder {{path}}"
+}

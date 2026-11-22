@@ -117,6 +117,20 @@ describe("SyncCardProcessor", () => {
     });
   });
 
+  it("tells when the saved pair changed, not when it stayed the same", async () => {
+    const repository = new FakeRepository({ source: "/a", destination: "/b", direction: "oneWay" });
+    const { processor, picker } = await started(repository);
+    const effects: unknown[] = [];
+    processor.container.subscribe((effect) => effects.push(effect));
+
+    picker.answer = "/a";
+    await processor.pickFolder("source");
+    expect(effects).toEqual([]);
+
+    await processor.swap();
+    expect(effects).toEqual([{ type: "pairChanged" }]);
+  });
+
   it("a failed load shows the retry", async () => {
     const repository = new FakeRepository();
     repository.get = async () => {

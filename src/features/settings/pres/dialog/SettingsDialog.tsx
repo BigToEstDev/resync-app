@@ -1,4 +1,4 @@
-import { Palette, type LucideIcon } from "lucide-react";
+import { FolderSync, Palette, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useAppContainer } from "@/app/AppContainerContext";
@@ -13,8 +13,12 @@ import { AppearanceSection } from "./AppearanceSection";
 import { SETTINGS_DIALOG } from "./layout";
 import { SettingsProcessor } from "./SettingsProcessor";
 import { SETTINGS_SECTIONS, type SettingsSection, type SettingsState } from "./SettingsState";
+import { SyncSection } from "./SyncSection";
 
-const SECTION_ICONS: Record<SettingsSection, LucideIcon> = { appearance: Palette };
+const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
+  appearance: Palette,
+  sync: FolderSync,
+};
 
 /**
  * The settings: the sections on the left, the chosen one on the right. The content - and its processor -
@@ -93,6 +97,9 @@ function SectionContent({
   processor: SettingsProcessor;
 }) {
   const { t } = useTranslation(["settings", "common"]);
+
+  // Read only: needs none of the saved settings
+  if (state.section === "sync") return <SyncSection />;
 
   if (state.status === "loading") {
     return (

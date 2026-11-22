@@ -5,6 +5,7 @@
   "option_system": "System",
 
   "section_appearance": "Appearance",
+  "section_sync": "Sync options",
 
   "theme_title": "Theme",
   "theme_description": "How the app looks",
@@ -15,6 +16,10 @@
   "language_description": "The language of the interface",
   "language_en": "English",
   "language_ru": "Русский",
+
+  "compare_title": "Comparison",
+  "compare_description": "How the files of the two folders are told apart",
+  "compare_time_size": "Time and size",
 
   "load_failed": "Could not load the settings",
   "save_failed": "Could not save the setting"

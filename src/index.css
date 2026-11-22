@@ -37,6 +37,11 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
+  /* The diff: an icon in its color, a row on its color at a low opacity (bg-diff-added/15) */
+  --color-diff-added: var(--diff-added);
+  --color-diff-deleted: var(--diff-deleted);
+  --color-diff-modified: var(--diff-modified);
+
   --color-brand-dark: var(--brand-dark);
   --color-brand-teal: var(--brand-teal);
   --color-brand-cream: var(--brand-cream);
@@ -97,6 +102,9 @@
   --border: #e6d9c4;
   --input: #e6d9c4;
   --ring: var(--brand-orange);
+  --diff-added: var(--success);
+  --diff-deleted: var(--destructive);
+  --diff-modified: #b7791f;
 }
 
 /* Dark theme - as in script4video. The background is lighter than the sections (cards) on it */
@@ -123,6 +131,9 @@
   --border: #1e3a4a;
   --input: #1e3a4a;
   --ring: var(--brand-orange);
+  --diff-added: var(--success);
+  --diff-deleted: var(--destructive);
+  --diff-modified: #e0a526;
 }
 
 @layer base {

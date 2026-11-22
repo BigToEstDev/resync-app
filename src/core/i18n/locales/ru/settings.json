@@ -5,6 +5,7 @@
   "option_system": "Как в системе",
 
   "section_appearance": "Внешний вид",
+  "section_sync": "Параметры синхронизации",
 
   "theme_title": "Тема",
   "theme_description": "Как выглядит приложение",
@@ -15,6 +16,10 @@
   "language_description": "Язык интерфейса",
   "language_en": "English",
   "language_ru": "Русский",
+
+  "compare_title": "Сравнение",
+  "compare_description": "Как отличаются файлы двух папок",
+  "compare_time_size": "Время и размер",
 
   "load_failed": "Не удалось загрузить настройки",
   "save_failed": "Не удалось сохранить настройку"

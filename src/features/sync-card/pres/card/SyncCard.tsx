@@ -20,12 +20,23 @@ const BUSY_LOOK_DELAY_MS = 300;
 /**
  * The card of a profile (section 3): the source and the destination one over the other, the direction in
  * the middle between them, the swap on the right. Made anew for every profile (`key`).
+ *
+ * `onPairChanged` - the folders or the direction were saved changed.
  */
-export function SyncCard({ profileId }: { profileId: string }) {
+export function SyncCard({
+  profileId,
+  onPairChanged,
+}: {
+  profileId: string;
+  onPairChanged?: () => void;
+}) {
   const { t } = useTranslation(["card", "common"]);
   const { syncCard, folderPicker, errorLog } = useAppContainer();
   const [state, processor] = useProcessor(
     () => new SyncCardProcessor(profileId, syncCard, folderPicker, errorLog),
+    (effect) => {
+      if (effect.type === "pairChanged") onPairChanged?.();
+    },
   );
   // The processor ignores clicks while busy at once; the controls look busy only when it lasts
   const busy = useDelayedFlag(state.picking !== null || state.saving, BUSY_LOOK_DELAY_MS);

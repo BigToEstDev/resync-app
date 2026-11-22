@@ -29,6 +29,7 @@ pub async fn profile_create(
 #[tauri::command]
 pub async fn profile_delete(state: State<'_, AppState>, id: String) -> Result<(), CommandError> {
     let id = ProfileId::parse(&id).ok_or(CommandError::NotFound)?;
+    lock(&state.diffs).not_syncing(id)?;
     let profiles = state.profiles.clone();
     blocking(move || Ok(lock(&profiles).delete(id)?)).await?;
     lock(&state.diffs).discard(id);
@@ -42,7 +43,8 @@ pub async fn profile_get(state: State<'_, AppState>, id: String) -> Result<Profi
     blocking(move || Ok(lock(&profiles).get(id)?)).await
 }
 
-/// Replaces the folders and the direction; `samePath` / `nestedPath` when they may not be synced.
+/// Replaces the folders and the direction; `samePath` / `nestedPath` when they may not be synced,
+/// `syncBusy` while the profile is synced.
 #[tauri::command]
 pub async fn profile_update_sync(
     state: State<'_, AppState>,
@@ -50,6 +52,7 @@ pub async fn profile_update_sync(
     sync: SyncPair,
 ) -> Result<Profile, CommandError> {
     let id = ProfileId::parse(&id).ok_or(CommandError::NotFound)?;
+    lock(&state.diffs).not_syncing(id)?;
     let profiles = state.profiles.clone();
     blocking(move || Ok(lock(&profiles).update_sync(id, sync)?)).await
 }

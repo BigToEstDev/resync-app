@@ -52,6 +52,11 @@ impl DiffTree {
         self.nodes.get(id.index())
     }
 
+    /// The folder a node is in; `None` for the root or no such node.
+    pub fn parent(&self, id: NodeId) -> Option<NodeId> {
+        self.node(id)?.parent
+    }
+
     /// The children of a folder in their order - folders first, then by name; without the unchanged ones
     /// unless `with_unchanged`. `None` - no such node.
     pub fn children(&self, id: NodeId, with_unchanged: bool) -> Option<Vec<&DiffNode>> {

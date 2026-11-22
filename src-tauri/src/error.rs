@@ -1,6 +1,9 @@
 use resync_core::diff::DiffError;
 use resync_core::profile::ProfileError;
+use resync_core::sync::SyncError;
 use serde::Serialize;
+
+use crate::diffs::DiffsError;
 
 /// What a command returns to the UI on failure: `{ kind: "duplicateName" }`, `{ kind: "nameTooLong", max }`.
 /// The UI shows its own text by `kind`; `unexpected` is the "something went wrong" case.
@@ -29,6 +32,17 @@ pub enum CommandError {
     },
     Cancelled,
     DiffNotReady,
+    /// The sync: the diff named is not the profile's current one, or its folders are not the profile's
+    /// any more; the profile is being synced; the folders changed since the diff - nothing is done;
+    /// the destination folder could not be created.
+    DiffStale,
+    SyncBusy,
+    DiffOutdated {
+        changed: u64,
+    },
+    DestinationUnavailable {
+        path: String,
+    },
     Unexpected,
 }
 
@@ -70,6 +84,31 @@ impl From<DiffError> for CommandError {
                 }
             }
             DiffError::Cancelled => Self::Cancelled,
+        }
+    }
+}
+
+impl From<DiffsError> for CommandError {
+    fn from(error: DiffsError) -> Self {
+        match error {
+            DiffsError::NotReady => Self::DiffNotReady,
+            DiffsError::Stale => Self::DiffStale,
+            DiffsError::Busy => Self::SyncBusy,
+            DiffsError::NoSuchNode => Self::NotFound,
+        }
+    }
+}
+
+impl From<SyncError> for CommandError {
+    fn from(error: SyncError) -> Self {
+        match error {
+            SyncError::Outdated { changed } => Self::DiffOutdated { changed },
+            SyncError::DestinationUnavailable { path, source } => {
+                log::warn!("sync: the destination could not be created: {source}");
+                Self::DestinationUnavailable {
+                    path: path.display().to_string(),
+                }
+            }
         }
     }
 }

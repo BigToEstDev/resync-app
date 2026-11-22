@@ -19,12 +19,8 @@ export function ProfileWorkspace({ profileId }: { profileId: string }) {
 
   return (
     <Workspace
-      card={
-        <div className="grid gap-4">
-          <SyncCard profileId={profileId} onPairChanged={() => void processor.reset()} />
-          <DiffButton state={state} processor={processor} />
-        </div>
-      }
+      card={<SyncCard profileId={profileId} onPairChanged={() => void processor.reset()} />}
+      cardActions={<DiffButton state={state} processor={processor} />}
       tree={<DiffPanel state={state} processor={processor} />}
     />
   );

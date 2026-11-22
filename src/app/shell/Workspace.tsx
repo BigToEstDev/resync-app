@@ -13,9 +13,18 @@ import { CARD_PANEL, TREE_PANEL_ID, WORKSPACE_LAYOUT_ID } from "./layout";
  * a draggable border between them. The width is kept between launches (localStorage of the webview).
  *
  * `card` / `tree` - the card and the diff of the active profile; none - the section is empty, with its
- * title only.
+ * title only. `cardActions` - the main action of the card, pinned to the bottom of its section: it stays
+ * in view however long the card is, and does not move when the card grows.
  */
-export function Workspace({ card, tree }: { card?: ReactNode; tree?: ReactNode }) {
+export function Workspace({
+  card,
+  cardActions,
+  tree,
+}: {
+  card?: ReactNode;
+  cardActions?: ReactNode;
+  tree?: ReactNode;
+}) {
   const { t } = useTranslation("shell");
   const { defaultLayout, onLayoutChanged } = useDefaultLayout({ id: WORKSPACE_LAYOUT_ID });
 
@@ -32,12 +41,13 @@ export function Workspace({ card, tree }: { card?: ReactNode; tree?: ReactNode }
         minSize={CARD_PANEL.minSize}
         maxSize={CARD_PANEL.maxSize}
       >
-        <Section className="h-full">
-          <ScrollArea className="h-full">
+        <Section className="flex h-full flex-col">
+          <ScrollArea className="min-h-0 flex-1">
             <div className="p-4">
               {card ?? <h2 className="text-sm text-muted-foreground">{t("card_title")}</h2>}
             </div>
           </ScrollArea>
+          {cardActions && <div className="shrink-0 p-4 pt-0">{cardActions}</div>}
         </Section>
       </ResizablePanel>
 

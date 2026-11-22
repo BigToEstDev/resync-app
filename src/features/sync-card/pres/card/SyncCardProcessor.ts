@@ -1,24 +1,25 @@
 import type { FolderPicker } from "@/core/dialog/FolderPicker";
 import type { ErrorLog } from "@/core/log/ErrorLog";
-import { ScreenContainer, type NoEffect, type Processor } from "@/core/mvi/ScreenContainer";
+import { ScreenContainer, type Processor } from "@/core/mvi/ScreenContainer";
 
 import { syncCardFailureKind } from "../../domain/SyncCardFailure";
 import type { SyncCardRepository } from "../../domain/SyncCardRepository";
 import {
+  samePair,
   swapped,
   toggledDirection,
   withFolder,
   type FolderSide,
   type SyncPair,
 } from "../../domain/SyncPair";
-import { initialSyncCardState, type SyncCardState } from "./SyncCardState";
+import { initialSyncCardState, type SyncCardEffect, type SyncCardState } from "./SyncCardState";
 
 /**
  * The card of one profile: its two folders and the way between them. Every change is saved at once and
  * shown as the core saved it; a refused one leaves the card as it was, with the reason.
  */
-export class SyncCardProcessor implements Processor<SyncCardState, NoEffect> {
-  readonly container = new ScreenContainer<SyncCardState, NoEffect>(initialSyncCardState);
+export class SyncCardProcessor implements Processor<SyncCardState, SyncCardEffect> {
+  readonly container = new ScreenContainer<SyncCardState, SyncCardEffect>(initialSyncCardState);
 
   constructor(
     private readonly profileId: string,
@@ -84,8 +85,10 @@ export class SyncCardProcessor implements Processor<SyncCardState, NoEffect> {
     this.container.reduce((s) => ({ ...s, saving: true, error: null }));
     return this.container.launch(async (scope) => {
       try {
+        const before = this.container.state.pair;
         const pair = await this.repository.update(this.profileId, next);
         scope.reduce((s) => ({ ...s, pair, saving: false }));
+        if (!samePair(before, pair)) scope.post({ type: "pairChanged" });
       } catch (error) {
         const kind = syncCardFailureKind(error);
         if (kind === "unexpected") this.errorLog.unexpected("syncCard.save", error);

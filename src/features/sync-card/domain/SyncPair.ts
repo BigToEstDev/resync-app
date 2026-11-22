@@ -21,3 +21,7 @@ export function swapped(pair: SyncPair): SyncPair {
 export function withFolder(pair: SyncPair, side: FolderSide, path: string): SyncPair {
   return { ...pair, [side]: path };
 }
+
+export function samePair(a: SyncPair, b: SyncPair): boolean {
+  return a.source === b.source && a.destination === b.destination && a.direction === b.direction;
+}

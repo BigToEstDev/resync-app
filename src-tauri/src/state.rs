@@ -5,16 +5,18 @@ use resync_core::profile::{FsProfileStore, Profiles};
 use resync_core::session::FsSessionStore;
 use resync_core::settings::FsSettingsStore;
 
+use crate::diffs::Diffs;
 use crate::error::CommandError;
 
 /// What the commands share, in the app's data folder: `profiles/<id>.json`, `session.json` and
-/// `settings.json`.
+/// `settings.json`; the diffs - in memory only.
 ///
 /// Each part is behind its own lock: the checks of creating a profile and its save happen as one step.
 pub struct AppState {
     pub profiles: Arc<Mutex<Profiles<FsProfileStore>>>,
     pub session: Arc<Mutex<FsSessionStore>>,
     pub settings: Arc<Mutex<FsSettingsStore>>,
+    pub diffs: Arc<Mutex<Diffs>>,
 }
 
 impl AppState {
@@ -29,6 +31,7 @@ impl AppState {
             settings: Arc::new(Mutex::new(FsSettingsStore::new(
                 data_dir.join("settings.json"),
             ))),
+            diffs: Arc::default(),
         }
     }
 }

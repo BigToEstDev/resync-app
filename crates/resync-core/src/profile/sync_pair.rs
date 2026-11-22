@@ -1,8 +1,10 @@
+use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use super::ProfileError;
+use crate::fs_name::name_key;
 
 /// Which way the files go.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,17 +50,10 @@ impl SyncPair {
 /// The parts of a path for comparing it: without `.` and trailing separators, and without the case where
 /// the file system ignores it (Windows, macOS). Lexical only - the folders may be on a drive that is not
 /// connected now.
-fn normalized(path: &Path) -> Vec<String> {
+fn normalized(path: &Path) -> Vec<OsString> {
     path.components()
         .filter(|c| !matches!(c, Component::CurDir))
-        .map(|c| {
-            let part = c.as_os_str().to_string_lossy();
-            if cfg!(any(windows, target_os = "macos")) {
-                part.to_lowercase()
-            } else {
-                part.into_owned()
-            }
-        })
+        .map(|c| name_key(c.as_os_str()))
         .collect()
 }
 

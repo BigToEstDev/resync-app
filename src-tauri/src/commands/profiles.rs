@@ -30,7 +30,9 @@ pub async fn profile_create(
 pub async fn profile_delete(state: State<'_, AppState>, id: String) -> Result<(), CommandError> {
     let id = ProfileId::parse(&id).ok_or(CommandError::NotFound)?;
     let profiles = state.profiles.clone();
-    blocking(move || Ok(lock(&profiles).delete(id)?)).await
+    blocking(move || Ok(lock(&profiles).delete(id)?)).await?;
+    lock(&state.diffs).discard(id);
+    Ok(())
 }
 
 #[tauri::command]

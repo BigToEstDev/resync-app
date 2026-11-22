@@ -1,9 +1,10 @@
-import { Palette, type LucideIcon } from "lucide-react";
+import { FolderSync, Palette, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useAppContainer } from "@/app/AppContainerContext";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProcessor } from "@/core/mvi/useProcessor";
 import { cn } from "@/lib/utils";
@@ -13,8 +14,12 @@ import { AppearanceSection } from "./AppearanceSection";
 import { SETTINGS_DIALOG } from "./layout";
 import { SettingsProcessor } from "./SettingsProcessor";
 import { SETTINGS_SECTIONS, type SettingsSection, type SettingsState } from "./SettingsState";
+import { SyncSection } from "./SyncSection";
 
-const SECTION_ICONS: Record<SettingsSection, LucideIcon> = { appearance: Palette };
+const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
+  appearance: Palette,
+  sync: FolderSync,
+};
 
 /**
  * The settings: the sections on the left, the chosen one on the right. The content - and its processor -
@@ -76,11 +81,13 @@ function SettingsPanel() {
         })}
       </nav>
 
-      <div className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-6">
-        <h2 className="text-lg font-medium">{t(`section_${state.section}`)}</h2>
-        <DialogDescription className="sr-only">{t("description")}</DialogDescription>
-        <SectionContent state={state} processor={processor} />
-      </div>
+      <ScrollArea className="min-w-0 flex-1">
+        <div className="flex flex-col gap-4 p-6">
+          <h2 className="text-lg font-medium">{t(`section_${state.section}`)}</h2>
+          <DialogDescription className="sr-only">{t("description")}</DialogDescription>
+          <SectionContent state={state} processor={processor} />
+        </div>
+      </ScrollArea>
     </>
   );
 }
@@ -93,6 +100,9 @@ function SectionContent({
   processor: SettingsProcessor;
 }) {
   const { t } = useTranslation(["settings", "common"]);
+
+  // Read only: needs none of the saved settings
+  if (state.section === "sync") return <SyncSection />;
 
   if (state.status === "loading") {
     return (

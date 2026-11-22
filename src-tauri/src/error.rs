@@ -1,3 +1,4 @@
+use resync_core::diff::DiffError;
 use resync_core::profile::ProfileError;
 use serde::Serialize;
 
@@ -7,12 +8,27 @@ use serde::Serialize;
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum CommandError {
     EmptyName,
-    NameTooLong { max: usize },
+    NameTooLong {
+        max: usize,
+    },
     DuplicateName,
-    LimitReached { max: usize },
+    LimitReached {
+        max: usize,
+    },
     NotFound,
     SamePath,
     NestedPath,
+    /// The diff: a folder of the pair is not chosen, missing, not a folder or unreadable; the build was
+    /// cancelled; there is no ready diff to read.
+    FoldersNotChosen,
+    SourceMissing,
+    SourceNotFolder,
+    DestinationNotFolder,
+    FolderUnreadable {
+        path: String,
+    },
+    Cancelled,
+    DiffNotReady,
     Unexpected,
 }
 
@@ -35,6 +51,25 @@ impl From<ProfileError> for CommandError {
             ProfileError::SamePath => Self::SamePath,
             ProfileError::NestedPath => Self::NestedPath,
             ProfileError::Io(e) => Self::unexpected("profiles", e),
+        }
+    }
+}
+
+impl From<DiffError> for CommandError {
+    fn from(error: DiffError) -> Self {
+        match error {
+            DiffError::NotChosen => Self::FoldersNotChosen,
+            DiffError::InvalidPair(e) => e.into(),
+            DiffError::SourceMissing => Self::SourceMissing,
+            DiffError::SourceNotFolder => Self::SourceNotFolder,
+            DiffError::DestinationNotFolder => Self::DestinationNotFolder,
+            DiffError::Unreadable { path, source } => {
+                log::warn!("diff: {} could not be read: {source}", path.display());
+                Self::FolderUnreadable {
+                    path: path.display().to_string(),
+                }
+            }
+            DiffError::Cancelled => Self::Cancelled,
         }
     }
 }

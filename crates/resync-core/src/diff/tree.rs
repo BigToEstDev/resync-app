@@ -1,0 +1,56 @@
+//! The diff tree: every node of the result in one list, the UI loads it folder by folder.
+
+use std::path::PathBuf;
+
+use super::{ChangeCounts, DiffNode, NodeId};
+
+/// The plan of a sync - what happens to each file and folder - and the data of the diff the UI shows.
+/// Built by [`super::build`]; the root is the pair of folders itself.
+#[derive(Debug, Clone)]
+pub struct DiffTree {
+    nodes: Vec<DiffNode>,
+}
+
+impl DiffTree {
+    pub(super) fn new(nodes: Vec<DiffNode>) -> Self {
+        debug_assert!(!nodes.is_empty(), "a tree has its root");
+        Self { nodes }
+    }
+
+    pub fn root(&self) -> &DiffNode {
+        &self.nodes[NodeId::ROOT.index()]
+    }
+
+    /// What changes in all: the counts of the root.
+    pub fn summary(&self) -> ChangeCounts {
+        self.root().changes
+    }
+
+    pub fn node(&self, id: NodeId) -> Option<&DiffNode> {
+        self.nodes.get(id.index())
+    }
+
+    /// The children of a folder in their order - folders first, then by name; without the unchanged ones
+    /// unless `with_unchanged`. `None` - no such node.
+    pub fn children(&self, id: NodeId, with_unchanged: bool) -> Option<Vec<&DiffNode>> {
+        let node = self.node(id)?;
+        Some(
+            node.children
+                .iter()
+                .map(|child| &self.nodes[child.index()])
+                .filter(|child| with_unchanged || child.has_changes())
+                .collect(),
+        )
+    }
+
+    /// The path of a node from the root of the pair, with the real names; the root - an empty path.
+    pub fn relative_path(&self, id: NodeId) -> Option<PathBuf> {
+        let mut names = Vec::new();
+        let mut current = self.node(id)?;
+        while let Some(parent) = current.parent {
+            names.push(&current.os_name);
+            current = &self.nodes[parent.index()];
+        }
+        Some(names.into_iter().rev().collect())
+    }
+}

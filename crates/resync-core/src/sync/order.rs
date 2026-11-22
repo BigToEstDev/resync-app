@@ -111,7 +111,8 @@ impl Walk<'_> {
                 }
                 _ => {}
             }
-            if node.changes.delete > 0 {
+            // An update inside may remove too: a file in place of a folder
+            if node.changes.delete + node.changes.update > 0 {
                 self.removals(id, out);
             }
         }

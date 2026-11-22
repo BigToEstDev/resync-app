@@ -390,6 +390,22 @@ fn a_file_replaces_a_folder_and_a_folder_a_file() {
 }
 
 #[test]
+fn a_kind_is_replaced_deep_inside_too() {
+    let f = Fixture::new();
+    write(&f.source, "swap/was-folder", "now a file", 0);
+    write(&f.destination, "swap/was-folder/inside.txt", "i", 0);
+    write(&f.source, "swap/was-file/inner.txt", "i", 0);
+    write(&f.destination, "swap/was-file", "a file", 0);
+    let tree = f.build();
+
+    let report = f.sync(&tree, &Selection::new(&tree)).unwrap();
+
+    assert!(report.failures.is_empty(), "{report:?}");
+    assert_eq!(read(&f.dest("swap/was-folder")), "now a file");
+    assert_eq!(read(&f.dest("swap/was-file/inner.txt")), "i");
+}
+
+#[test]
 fn nothing_is_done_when_the_folders_changed_since_the_diff() {
     let f = Fixture::new();
     write(&f.source, "a.txt", "a", 0);

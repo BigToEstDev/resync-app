@@ -4,7 +4,9 @@ import { ConsoleErrorLog, type ErrorLog } from "@/core/log/ErrorLog";
 import { TauriWindowService } from "@/core/window/TauriWindowService";
 import type { WindowService } from "@/core/window/WindowService";
 import { TauriDiffRepository } from "@/features/diff/data/TauriDiffRepository";
+import { MemoryDiffViewStore } from "@/features/diff/data/MemoryDiffViewStore";
 import type { DiffRepository } from "@/features/diff/domain/DiffRepository";
+import type { DiffViewStore } from "@/features/diff/domain/DiffViewStore";
 import { TauriProfileRepository } from "@/features/profiles/data/TauriProfileRepository";
 import type { ProfileRepository } from "@/features/profiles/domain/ProfileRepository";
 import { TauriSettingsRepository } from "@/features/settings/data/TauriSettingsRepository";
@@ -26,6 +28,7 @@ export interface AppContainer {
   syncCard: SyncCardRepository;
   settings: SettingsRepository;
   diff: DiffRepository;
+  diffViews: DiffViewStore;
 }
 
 export function createAppContainer(): AppContainer {
@@ -37,5 +40,6 @@ export function createAppContainer(): AppContainer {
     syncCard: new TauriSyncCardRepository(),
     settings: new TauriSettingsRepository(),
     diff: new TauriDiffRepository(),
+    diffViews: new MemoryDiffViewStore(),
   };
 }

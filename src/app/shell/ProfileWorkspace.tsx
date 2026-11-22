@@ -12,8 +12,10 @@ import { Workspace } from "./Workspace";
  * Both share one diff; a change of the folders in the card forgets it. Made anew for every profile (`key`).
  */
 export function ProfileWorkspace({ profileId }: { profileId: string }) {
-  const { diff, errorLog } = useAppContainer();
-  const [state, processor] = useProcessor(() => new DiffProcessor(profileId, diff, errorLog));
+  const { diff, diffViews, errorLog } = useAppContainer();
+  const [state, processor] = useProcessor(
+    () => new DiffProcessor(profileId, diff, diffViews, errorLog),
+  );
 
   return (
     <Workspace

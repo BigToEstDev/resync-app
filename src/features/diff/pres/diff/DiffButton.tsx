@@ -26,7 +26,12 @@ export function DiffButton({ state, processor }: { state: DiffState; processor: 
   }
 
   return (
-    <Button className="w-full" onClick={() => void processor.build()}>
+    <Button
+      className="w-full"
+      // The kept diff is asked for: a build now would replace it
+      disabled={status.type === "loading"}
+      onClick={() => void processor.build()}
+    >
       <GitCompareArrows />
       {t("show_differences")}
     </Button>

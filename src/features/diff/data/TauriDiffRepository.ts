@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { invokeCommand, knownKind } from "@/core/tauri/invokeCommand";
 
 import { DiffFailure, type DiffFailureKind } from "../domain/DiffFailure";
-import type { DiffNode } from "../domain/DiffNode";
+import type { DiffNode, DiffReady } from "../domain/DiffNode";
 import type { DiffRepository } from "../domain/DiffRepository";
 
 const KNOWN_KINDS: readonly DiffFailureKind[] = [
@@ -37,18 +37,25 @@ function call<T>(command: string, args: Record<string, unknown>): Promise<T> {
   return invokeCommand<T>(command, args, toFailure);
 }
 
-/** The diff through `diff_build` / `diff_children` / `diff_cancel` and the `diff-progress` event. */
+/**
+ * The diff through `diff_build` / `diff_get` / `diff_children` / `diff_cancel` and the `diff-progress`
+ * event.
+ */
 export class TauriDiffRepository implements DiffRepository {
-  async build(profileId: string, onProgress: (scanned: number) => void): Promise<DiffNode> {
+  async build(profileId: string, onProgress: (scanned: number) => void): Promise<DiffReady> {
     // Listening before the build starts: no progress of it is missed
     const unlisten = await listen<ProgressPayload>(PROGRESS_EVENT, ({ payload }) => {
       if (payload.profileId === profileId) onProgress(payload.scanned);
     });
     try {
-      return await call<DiffNode>("diff_build", { id: profileId });
+      return await call<DiffReady>("diff_build", { id: profileId });
     } finally {
       unlisten();
     }
+  }
+
+  current(profileId: string): Promise<DiffReady | null> {
+    return call<DiffReady | null>("diff_get", { id: profileId });
   }
 
   children(profileId: string, nodeId: number, withUnchanged: boolean): Promise<DiffNode[]> {

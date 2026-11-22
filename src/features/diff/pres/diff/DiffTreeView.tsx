@@ -6,7 +6,7 @@ import {
 } from "@headless-tree/core";
 import { useTree } from "@headless-tree/react";
 import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -24,14 +24,17 @@ const ROOT_ID = String(ROOT_NODE_ID);
 
 /**
  * The tree of one diff, loaded folder by folder as they open; only the visible rows are rendered. Made
- * anew for every build (`key`); `showAll` reloads the open folders in place.
+ * anew for every build (`key`); `showAll` reloads the open folders in place. Opens as it was left: the
+ * same folders open, scrolled to the same place - once they are loaded again.
  */
 export function DiffTreeView({
   root,
+  run,
   showAll,
   processor,
 }: {
   root: DiffNode;
+  run: number;
   showAll: boolean;
   processor: DiffProcessor;
 }) {
@@ -39,8 +42,14 @@ export function DiffTreeView({
   const scrollRef = useRef<HTMLDivElement>(null);
   const virtualizerRef = useRef<Virtualizer<HTMLDivElement, Element> | null>(null);
 
+  const [left] = useState(() => processor.treeView(run));
+  const [expanded, setExpanded] = useState(left.expanded);
+  useEffect(() => processor.rememberExpanded(run, expanded), [expanded, processor, run]);
+
   const tree = useTree<DiffNode>({
     rootItemId: ROOT_ID,
+    state: { expandedItems: expanded },
+    setExpandedItems: setExpanded,
     getItemName: (item) => item.getItemData().name,
     isItemFolder: (item) => isOpenable(item.getItemData()),
     createLoadingItemData: () => loadingNode(t("loading_item")),
@@ -75,6 +84,27 @@ export function DiffTreeView({
     overscan: OVERSCAN_ROWS,
   });
   virtualizerRef.current = virtualizer;
+
+  // The scroll is restored once the open folders are loaded and the tree is tall enough for it; until
+  // then the scroll is not remembered - it is ours, not the user's
+  const pendingScroll = useRef<number | null>(left.scrollTop > 0 ? left.scrollTop : null);
+  useEffect(() => {
+    const viewport = scrollRef.current;
+    const target = pendingScroll.current;
+    if (!viewport || target === null) return;
+    viewport.scrollTop = target;
+    const reached = Math.abs(viewport.scrollTop - target) < 1;
+    if (reached || tree.getState().loadingItemChildrens.length === 0) pendingScroll.current = null;
+  });
+  useEffect(() => {
+    const viewport = scrollRef.current;
+    if (!viewport) return;
+    const remember = () => {
+      if (pendingScroll.current === null) processor.rememberScroll(run, viewport.scrollTop);
+    };
+    viewport.addEventListener("scroll", remember, { passive: true });
+    return () => viewport.removeEventListener("scroll", remember);
+  }, [processor, run]);
 
   return (
     // The scrollbar lies over the content: the rows keep clear of it

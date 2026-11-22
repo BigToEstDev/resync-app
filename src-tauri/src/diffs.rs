@@ -6,10 +6,13 @@ use std::sync::Arc;
 use resync_core::cancel::CancelToken;
 use resync_core::diff::DiffTree;
 use resync_core::profile::ProfileId;
+use serde::Serialize;
 
 /// A build of a diff; a newer build of the profile makes an older one stale, so a late result of a
-/// cancelled build never replaces the diff of the next one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// cancelled build never replaces the diff of the next one. The UI keys what it remembers of a diff (the
+/// open folders) by it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(transparent)]
 pub struct RunId(u64);
 
 enum Slot {
@@ -70,12 +73,16 @@ impl Diffs {
         }
     }
 
-    /// The ready diff of the profile; `None` while it is built or when there is none.
-    pub fn tree(&self, profile: ProfileId) -> Option<Arc<DiffTree>> {
+    /// The ready diff of the profile and its build; `None` while it is built or when there is none.
+    pub fn ready(&self, profile: ProfileId) -> Option<(RunId, Arc<DiffTree>)> {
         match self.slots.get(&profile)? {
-            Slot::Ready { tree, .. } => Some(tree.clone()),
+            Slot::Ready { run, tree } => Some((*run, tree.clone())),
             Slot::Building { .. } => None,
         }
+    }
+
+    pub fn tree(&self, profile: ProfileId) -> Option<Arc<DiffTree>> {
+        self.ready(profile).map(|(_, tree)| tree)
     }
 
     /// Cancels the build of the profile's diff and forgets the diff.
@@ -128,6 +135,7 @@ mod tests {
         assert!(diffs.tree(profile).is_none());
         assert!(diffs.finish(profile, run, tree()));
         assert!(diffs.tree(profile).is_some());
+        assert_eq!(diffs.ready(profile).map(|(ready, _)| ready), Some(run));
     }
 
     #[test]

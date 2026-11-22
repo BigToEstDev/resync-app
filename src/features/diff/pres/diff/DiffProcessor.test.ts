@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import type { ErrorLog } from "@/core/log/ErrorLog";
 
+import { MemoryDiffViewStore } from "../../data/MemoryDiffViewStore";
 import { DiffFailure } from "../../domain/DiffFailure";
-import type { DiffNode } from "../../domain/DiffNode";
+import type { DiffNode, DiffReady } from "../../domain/DiffNode";
 import type { DiffRepository } from "../../domain/DiffRepository";
+import type { DiffViewStore } from "../../domain/DiffViewStore";
 import { DiffProcessor } from "./DiffProcessor";
 
 const PROFILE = "p1";
@@ -22,20 +24,25 @@ function node(id: number, name: string): DiffNode {
   };
 }
 
-/** A build waits for `finish` / `fail`; the progress is sent by `progress`. */
+/** A build waits for `finish` / `fail`; the progress is sent by `progress`. Keeps the finished diff. */
 class FakeRepository implements DiffRepository {
+  kept: DiffReady | null = null;
   cancelled: string[] = [];
   childrenAsked: { nodeId: number; withUnchanged: boolean }[] = [];
   childrenFailure: DiffFailure | null = null;
+  private nextRun = 1;
   private onProgress: (scanned: number) => void = () => {};
-  private settle: { resolve: (root: DiffNode) => void; reject: (e: unknown) => void } | null = null;
+  private settle: { resolve: (ready: DiffReady) => void; reject: (e: unknown) => void } | null =
+    null;
 
   build = (_id: string, onProgress: (scanned: number) => void) => {
     this.onProgress = onProgress;
-    return new Promise<DiffNode>((resolve, reject) => {
+    return new Promise<DiffReady>((resolve, reject) => {
       this.settle = { resolve, reject };
     });
   };
+
+  current = async () => this.kept;
 
   children = async (_id: string, nodeId: number, withUnchanged: boolean) => {
     this.childrenAsked.push({ nodeId, withUnchanged });
@@ -45,6 +52,7 @@ class FakeRepository implements DiffRepository {
 
   cancel = async (id: string) => {
     this.cancelled.push(id);
+    this.kept = null;
   };
 
   progress(scanned: number) {
@@ -52,7 +60,8 @@ class FakeRepository implements DiffRepository {
   }
 
   finish(root = node(0, "")) {
-    this.settle?.resolve(root);
+    this.kept = { root, run: this.nextRun++ };
+    this.settle?.resolve(this.kept);
   }
 
   fail(error: unknown) {
@@ -67,15 +76,27 @@ class RecordingLog implements ErrorLog {
   }
 }
 
-function started(repository = new FakeRepository(), log = new RecordingLog()) {
-  const processor = new DiffProcessor(PROFILE, repository, log);
+/** A processor whose screen is shown and has asked for the kept diff. */
+async function started(
+  repository = new FakeRepository(),
+  views: DiffViewStore = new MemoryDiffViewStore(),
+  log = new RecordingLog(),
+) {
+  const processor = new DiffProcessor(PROFILE, repository, views, log);
   processor.container.attach();
-  return { processor, repository, log };
+  await processor.load();
+  return { processor, repository, views, log };
+}
+
+async function built(processor: DiffProcessor, repository: FakeRepository) {
+  const building = processor.build();
+  repository.finish();
+  await building;
 }
 
 describe("DiffProcessor", () => {
   it("shows the progress of a build, then the diff", async () => {
-    const { processor, repository } = started();
+    const { processor, repository } = await started();
 
     const building = processor.build();
     expect(processor.container.state.status).toEqual({ type: "building", scanned: 0 });
@@ -84,11 +105,15 @@ describe("DiffProcessor", () => {
     repository.finish();
     await building;
 
-    expect(processor.container.state.status).toMatchObject({ type: "ready", root: { id: 0 } });
+    expect(processor.container.state.status).toMatchObject({
+      type: "ready",
+      root: { id: 0 },
+      run: 1,
+    });
   });
 
   it("shows why a build failed; logs only the unexpected", async () => {
-    const { processor, repository, log } = started();
+    const { processor, repository, log } = await started();
 
     const building = processor.build();
     repository.fail(new DiffFailure("folderUnreadable", "/data"));
@@ -108,15 +133,25 @@ describe("DiffProcessor", () => {
     expect(log.logged).toEqual(["diff.build"]);
   });
 
-  it("ignores a second build while one is on", async () => {
-    const { processor, repository } = started();
+  it("ignores a build while one is on or the kept diff is asked for", async () => {
+    const repository = new FakeRepository();
     const builds: unknown[] = [];
     const build = repository.build;
     repository.build = (id, onProgress) => {
       builds.push(id);
       return build(id, onProgress);
     };
+    const processor = new DiffProcessor(
+      PROFILE,
+      repository,
+      new MemoryDiffViewStore(),
+      new RecordingLog(),
+    );
+    processor.container.attach();
 
+    const loading = processor.load();
+    void processor.build();
+    await loading;
     void processor.build();
     void processor.build();
 
@@ -124,7 +159,7 @@ describe("DiffProcessor", () => {
   });
 
   it("a reset cancels the build and its late result is dropped", async () => {
-    const { processor, repository } = started();
+    const { processor, repository } = await started();
 
     const building = processor.build();
     await processor.reset();
@@ -137,10 +172,8 @@ describe("DiffProcessor", () => {
   });
 
   it("a reset forgets the shown diff", async () => {
-    const { processor, repository } = started();
-    const building = processor.build();
-    repository.finish();
-    await building;
+    const { processor, repository } = await started();
+    await built(processor, repository);
 
     await processor.reset();
 
@@ -148,8 +181,70 @@ describe("DiffProcessor", () => {
     expect(repository.cancelled).toEqual([PROFILE]);
   });
 
+  it("shows again the diff the core kept, without a scan", async () => {
+    const repository = new FakeRepository();
+    const views = new MemoryDiffViewStore();
+    const first = await started(repository, views);
+    await built(first.processor, repository);
+    first.processor.stop();
+
+    const { processor } = await started(repository, views);
+
+    expect(processor.container.state.status).toMatchObject({ type: "ready", run: 1 });
+    expect(repository.cancelled).toEqual([]);
+  });
+
+  it("leaving the tab cancels a build on", async () => {
+    const { processor, repository } = await started();
+
+    void processor.build();
+    processor.stop();
+
+    expect(repository.cancelled).toEqual([PROFILE]);
+  });
+
+  it("a failed ask for the kept diff is logged and shows none", async () => {
+    const repository = new FakeRepository();
+    repository.current = async () => {
+      throw new Error("bridge");
+    };
+    const { processor, log } = await started(repository);
+
+    expect(processor.container.state.status).toEqual({ type: "idle" });
+    expect(log.logged).toEqual(["diff.load"]);
+  });
+
+  it("remembers «show all» and how the tree of a build was left", async () => {
+    const repository = new FakeRepository();
+    const views = new MemoryDiffViewStore();
+    const first = await started(repository, views);
+    await built(first.processor, repository);
+    first.processor.toggleShowAll();
+    first.processor.rememberExpanded(1, ["3", "7"]);
+    first.processor.rememberScroll(1, 420);
+
+    const { processor } = await started(repository, views);
+
+    expect(processor.container.state.showAll).toBe(true);
+    expect(processor.treeView(1)).toEqual({ expanded: ["3", "7"], scrollTop: 420 });
+  });
+
+  it("a new build opens its tree closed, at the top", async () => {
+    const { processor, repository } = await started();
+    await built(processor, repository);
+    processor.rememberExpanded(1, ["3"]);
+    processor.rememberScroll(1, 100);
+
+    await built(processor, repository);
+
+    expect(processor.treeView(2)).toEqual({ expanded: [], scrollTop: 0 });
+    // A late report of the old tree changes nothing
+    processor.rememberExpanded(1, ["9"]);
+    expect(processor.treeView(2)).toEqual({ expanded: [], scrollTop: 0 });
+  });
+
   it("asks for the unchanged children only when all are shown", async () => {
-    const { processor, repository } = started();
+    const { processor, repository } = await started();
 
     await processor.children(0);
     processor.toggleShowAll();
@@ -162,7 +257,7 @@ describe("DiffProcessor", () => {
   });
 
   it("a folder of a forgotten diff is empty, without a log", async () => {
-    const { processor, repository, log } = started();
+    const { processor, repository, log } = await started();
     repository.childrenFailure = new DiffFailure("diffNotReady");
 
     expect(await processor.children(0)).toEqual([]);

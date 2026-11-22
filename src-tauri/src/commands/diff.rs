@@ -11,6 +11,7 @@ use resync_core::profile::{ProfileId, SyncPair};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
+use crate::diffs::RunId;
 use crate::error::CommandError;
 use crate::state::{AppState, blocking, lock};
 
@@ -28,15 +29,22 @@ struct DiffProgress {
     scanned: u64,
 }
 
-/// Scans the profile's folders and keeps their diff, sending [`PROGRESS_EVENT`] meanwhile. Returns the
-/// root: what changes in all, and whether there is anything to show. A build started for the profile
-/// before is cancelled; `cancelled` when this one is cancelled or replaced.
+/// A ready diff: its root - what changes in all, whether there is anything to show - and its build.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiffReady {
+    root: DiffNode,
+    run: RunId,
+}
+
+/// Scans the profile's folders and keeps their diff, sending [`PROGRESS_EVENT`] meanwhile. A build
+/// started for the profile before is cancelled; `cancelled` when this one is cancelled or replaced.
 #[tauri::command]
 pub async fn diff_build(
     app: AppHandle,
     state: State<'_, AppState>,
     id: String,
-) -> Result<DiffNode, CommandError> {
+) -> Result<DiffReady, CommandError> {
     let id = ProfileId::parse(&id).ok_or(CommandError::NotFound)?;
     let profiles = state.profiles.clone();
     let pair = blocking(move || Ok(lock(&profiles).get(id)?.sync)).await?;
@@ -50,7 +58,7 @@ pub async fn diff_build(
             Ok(tree) => {
                 let root = tree.root().clone();
                 if diffs.finish(id, run, tree) {
-                    Ok(root)
+                    Ok(DiffReady { root, run })
                 } else {
                     Err(CommandError::Cancelled)
                 }
@@ -62,6 +70,21 @@ pub async fn diff_build(
         }
     })
     .await
+}
+
+/// The profile's ready diff, kept since it was built - when the UI shows the profile again; `null` when
+/// there is none or it is still being built.
+#[tauri::command]
+pub async fn diff_get(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Option<DiffReady>, CommandError> {
+    let id = ProfileId::parse(&id).ok_or(CommandError::NotFound)?;
+    let ready = lock(&state.diffs).ready(id);
+    Ok(ready.map(|(run, tree)| DiffReady {
+        root: tree.root().clone(),
+        run,
+    }))
 }
 
 /// The children of a folder of the profile's ready diff, in their order; the unchanged ones only when

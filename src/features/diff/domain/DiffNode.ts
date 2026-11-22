@@ -38,6 +38,12 @@ export interface DiffNode {
   hasChildren: boolean;
 }
 
+/** A ready diff: its root and its build - another build is another tree, with other node ids. */
+export interface DiffReady {
+  root: DiffNode;
+  run: number;
+}
+
 /** The root of every tree: the pair of folders itself. */
 export const ROOT_NODE_ID = 0;
 

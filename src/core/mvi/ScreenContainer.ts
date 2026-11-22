@@ -93,4 +93,6 @@ export interface Processor<S, E> {
   readonly container: ScreenContainer<S, E>;
   /** The intent that runs when the screen is shown. */
   start?(): void;
+  /** The intent that runs when the screen is left: stop what is no use without it. */
+  stop?(): void;
 }

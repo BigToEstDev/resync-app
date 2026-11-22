@@ -34,6 +34,7 @@ export function useProcessor<P extends AnyProcessor>(
     );
     processor.start?.();
     return () => {
+      processor.stop?.();
       unsubscribe();
       container.detach();
     };

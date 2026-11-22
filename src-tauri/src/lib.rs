@@ -22,6 +22,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::diff::diff_build,
+            commands::diff::diff_get,
             commands::diff::diff_children,
             commands::diff::diff_cancel,
             commands::profiles::profiles_list,

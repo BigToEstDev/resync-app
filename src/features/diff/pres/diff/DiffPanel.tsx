@@ -52,6 +52,7 @@ function Body({ state, processor }: { state: DiffState; processor: DiffProcessor
   switch (status.type) {
     case "idle":
       return <Message>{t("shell:tree_empty")}</Message>;
+    case "loading":
     case "building":
       return (
         <div className="grid gap-2" aria-busy>
@@ -73,6 +74,7 @@ function Body({ state, processor }: { state: DiffState; processor: DiffProcessor
         <DiffTreeView
           key={status.run}
           root={status.root}
+          run={status.run}
           showAll={state.showAll}
           processor={processor}
         />

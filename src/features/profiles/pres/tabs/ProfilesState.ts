@@ -20,6 +20,8 @@ export interface ProfilesState {
   /** In the order of the tabs. */
   profiles: Profile[];
   activeId: string | null;
+  /** A profile is being synced: the tabs do not switch, no profile is created or deleted. */
+  locked: boolean;
   create: CreateDialogState | null;
   remove: DeleteDialogState | null;
 }
@@ -28,6 +30,7 @@ export const initialProfilesState: ProfilesState = {
   status: "loading",
   profiles: [],
   activeId: null,
+  locked: false,
   create: null,
   remove: null,
 };

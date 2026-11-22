@@ -1,3 +1,4 @@
+import type { SyncActivity } from "@/core/activity/SyncActivity";
 import type { ErrorLog } from "@/core/log/ErrorLog";
 import { ScreenContainer, type NoEffect, type Processor } from "@/core/mvi/ScreenContainer";
 
@@ -6,17 +7,33 @@ import { failureKind } from "../../domain/ProfileFailure";
 import type { ProfileRepository } from "../../domain/ProfileRepository";
 import { initialProfilesState, type ProfilesState } from "./ProfilesState";
 
-/** The tabs of the profiles: loading them, switching, creating and deleting one. */
+/**
+ * The tabs of the profiles: loading them, switching, creating and deleting one - not while a profile is
+ * synced (`SyncActivity`).
+ */
 export class ProfilesProcessor implements Processor<ProfilesState, NoEffect> {
   readonly container = new ScreenContainer<ProfilesState, NoEffect>(initialProfilesState);
 
+  private unsubscribe: (() => void) | null = null;
+
   constructor(
     private readonly repository: ProfileRepository,
+    private readonly activity: SyncActivity,
     private readonly errorLog: ErrorLog,
   ) {}
 
   start(): void {
+    this.unsubscribe?.();
+    const lock = (profileId: string | null) =>
+      this.container.reduce((s) => ({ ...s, locked: profileId !== null }));
+    lock(this.activity.profileId);
+    this.unsubscribe = this.activity.subscribe(lock);
     void this.load();
+  }
+
+  stop(): void {
+    this.unsubscribe?.();
+    this.unsubscribe = null;
   }
 
   load(): Promise<void> {
@@ -37,7 +54,8 @@ export class ProfilesProcessor implements Processor<ProfilesState, NoEffect> {
   }
 
   select(id: string): void {
-    if (this.container.state.activeId === id) return;
+    const { activeId, locked } = this.container.state;
+    if (activeId === id || locked) return;
     this.container.reduce((s) => ({ ...s, activeId: id }));
     this.rememberActive(id);
   }
@@ -60,8 +78,8 @@ export class ProfilesProcessor implements Processor<ProfilesState, NoEffect> {
   }
 
   canCreate(): boolean {
-    const { status, profiles } = this.container.state;
-    return status === "ready" && profiles.length < PROFILES_MAX;
+    const { status, profiles, locked } = this.container.state;
+    return status === "ready" && !locked && profiles.length < PROFILES_MAX;
   }
 
   openCreate(): void {
@@ -111,6 +129,7 @@ export class ProfilesProcessor implements Processor<ProfilesState, NoEffect> {
   }
 
   askDelete(profile: Profile): void {
+    if (this.container.state.locked) return;
     this.container.reduce((s) => ({ ...s, remove: { profile, deleting: false, error: null } }));
   }
 

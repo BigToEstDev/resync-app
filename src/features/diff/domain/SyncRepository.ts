@@ -1,0 +1,17 @@
+import type { SyncProgress, SyncReport } from "./SyncReport";
+
+/** The sync of a profile's diff, done by the core. Every method fails with a `DiffFailure`. */
+export interface SyncRepository {
+  /**
+   * Syncs the included part of the diff `run`; the removed go to the trash. `onProgress` gets how far it
+   * is. Fails with `diffOutdated` when the folders changed since the diff - nothing is done then. The
+   * diff is forgotten after it.
+   */
+  run(
+    profileId: string,
+    run: number,
+    onProgress: (progress: SyncProgress) => void,
+  ): Promise<SyncReport>;
+  /** Stops the sync before its next step. */
+  cancel(profileId: string): Promise<void>;
+}

@@ -19,5 +19,7 @@
   "error_name_too_long": "No more than {{max}} characters",
   "error_duplicate_name": "A profile with this name already exists",
   "error_limit_reached": "No more than {{max}} profiles",
-  "error_not_found": "This profile no longer exists"
+  "error_not_found": "This profile no longer exists",
+
+  "locked_while_sync": "Not available while syncing"
 }

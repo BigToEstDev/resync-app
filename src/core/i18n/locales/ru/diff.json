@@ -6,7 +6,7 @@
   "loading_item": "Загрузка…",
 
   "status_add": "Будет скопирован",
-  "status_delete": "Будет удалён",
+  "status_delete": "Будет перемещён в Корзину",
   "status_update": "Будет заменён",
   "status_unchanged": "Без изменений",
   "skip_link": "Ссылка: не трогаем",
@@ -18,5 +18,24 @@
   "error_source_missing": "Папка-источник не существует",
   "error_source_not_folder": "Источник — не папка",
   "error_destination_not_folder": "Назначение — не папка",
-  "error_folder_unreadable": "Не удалось прочитать папку {{path}}"
+  "error_folder_unreadable": "Не удалось прочитать папку {{path}}",
+
+  "sync": "Синхронизировать",
+  "syncing": "Синхронизация… {{done}} из {{total}}",
+  "sync_progress_label": "Ход синхронизации",
+  "check_label": "Синхронизировать {{name}}",
+
+  "sync_done": "Синхронизировано: {{count}}",
+  "sync_cancelled": "Синхронизация остановлена. Сделано: {{count}}",
+  "sync_failed_count": "Ошибок: {{count}}",
+  "sync_failures_show": "Подробнее",
+  "failures_title": "Что не синхронизировано",
+  "failures_description": "Остальное синхронизировано. Эти файлы и папки оставлены как были.",
+  "failure_changed": "Изменился после показа отличий",
+  "outdated_title": "Папки изменились",
+  "outdated_description": "После показа отличий папки изменились, поэтому синхронизация не запускалась. Покажите отличия заново.",
+
+  "error_diff_stale": "Отличия устарели. Покажите их заново",
+  "error_sync_busy": "Профиль сейчас синхронизируется",
+  "error_destination_unavailable": "Не удалось создать папку назначения {{path}}"
 }

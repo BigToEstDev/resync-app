@@ -1,4 +1,4 @@
-import type { DiffNode, DiffReady } from "./DiffNode";
+import type { DiffNode, DiffReady, Toggled } from "./DiffNode";
 
 /** The diff of a profile's folders, kept by the core. Every method fails with a `DiffFailure`. */
 export interface DiffRepository {
@@ -12,6 +12,8 @@ export interface DiffRepository {
   current(profileId: string): Promise<DiffReady | null>;
   /** The children of a folder of the ready diff; the unchanged ones only with `withUnchanged`. */
   children(profileId: string, nodeId: number, withUnchanged: boolean): Promise<DiffNode[]>;
+  /** Checks or unchecks a node of the diff `run`, with all it holds. */
+  toggle(profileId: string, run: number, nodeId: number): Promise<Toggled>;
   /** Stops the build and forgets the diff. */
   cancel(profileId: string): Promise<void>;
 }

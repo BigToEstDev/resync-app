@@ -1,10 +1,13 @@
+import type { SyncActivity } from "@/core/activity/SyncActivity";
 import type { ErrorLog } from "@/core/log/ErrorLog";
 import { ScreenContainer, type NoEffect, type Processor } from "@/core/mvi/ScreenContainer";
 
 import { diffFailureOf } from "../../domain/DiffFailure";
-import type { DiffNode } from "../../domain/DiffNode";
+import type { CheckState, DiffNode, Toggled } from "../../domain/DiffNode";
 import type { DiffRepository } from "../../domain/DiffRepository";
 import type { DiffView, DiffViewStore } from "../../domain/DiffViewStore";
+import { NO_SYNC_PROGRESS } from "../../domain/SyncReport";
+import type { SyncRepository } from "../../domain/SyncRepository";
 import { initialDiffState, type DiffState } from "./DiffState";
 
 /** Where the tree of a build was left: its open folders and its scroll. */
@@ -14,20 +17,26 @@ export interface TreeView {
 }
 
 /**
- * The diff of one profile: the button of the card starts and cancels it, the tree panel shows it. One for
- * both, made anew each time the profile's tab is shown: the diff is the core's, kept between the visits,
- * and so is how it was left (`DiffViewStore`). A build does not outlive the tab - leaving it cancels.
+ * The diff of one profile: the button of the card builds, syncs and cancels, the tree panel shows it and
+ * its checkboxes. One for both, made anew each time the profile's tab is shown: the diff is the core's,
+ * kept between the visits, and so is how it was left (`DiffViewStore`). A build does not outlive the tab -
+ * leaving it cancels; a sync keeps the tabs where they are (`SyncActivity`).
  */
 export class DiffProcessor implements Processor<DiffState, NoEffect> {
   readonly container: ScreenContainer<DiffState, NoEffect>;
 
   // Only the latest request may change the status: an older one ends after it was cancelled or replaced
   private request = 0;
+  private pendingToggles = 0;
+  /** The folder of each loaded node: a toggle changes what is inside it too. */
+  private readonly parents = new Map<number, number>();
 
   constructor(
     private readonly profileId: string,
     private readonly repository: DiffRepository,
+    private readonly syncs: SyncRepository,
     private readonly views: DiffViewStore,
+    private readonly activity: SyncActivity,
     private readonly errorLog: ErrorLog,
   ) {
     this.container = new ScreenContainer<DiffState, NoEffect>({
@@ -56,29 +65,43 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
         this.errorLog.unexpected("diff.load", error);
       }
       if (request !== this.request) return;
+      this.parents.clear();
       scope.reduce((s) => ({
         ...s,
-        status: ready ? { type: "ready", root: ready.root, run: ready.run } : { type: "idle" },
+        status: ready
+          ? { type: "ready", root: ready.root, run: ready.run, totals: ready.totals }
+          : { type: "idle" },
+        checks: ready ? { [ready.root.id]: ready.root.check } : {},
       }));
     });
   }
 
-  /** Scans the folders anew; ignored while the kept diff is asked for or a build is on. */
+  /** Scans the folders anew; ignored while the kept diff is asked for, a build or a sync is on. */
   build(): Promise<void> {
     const { type } = this.container.state.status;
-    if (type === "loading" || type === "building") return Promise.resolve();
+    if (type === "loading" || type === "building" || type === "syncing") return Promise.resolve();
     const request = ++this.request;
     const isCurrent = () => request === this.request;
 
-    this.container.reduce((s) => ({ ...s, status: { type: "building", scanned: 0 } }));
+    this.container.reduce((s) => ({
+      ...s,
+      status: { type: "building", scanned: 0 },
+      lastSync: null,
+      dialog: null,
+    }));
     return this.container.launch(async (scope) => {
       try {
-        const { root, run } = await this.repository.build(this.profileId, (scanned) => {
+        const { root, run, totals } = await this.repository.build(this.profileId, (scanned) => {
           if (isCurrent()) scope.reduce((s) => ({ ...s, status: { type: "building", scanned } }));
         });
         if (!isCurrent()) return;
         this.updateView({ run, expanded: [], scrollTop: 0 });
-        scope.reduce((s) => ({ ...s, status: { type: "ready", root, run } }));
+        this.parents.clear();
+        scope.reduce((s) => ({
+          ...s,
+          status: { type: "ready", root, run, totals },
+          checks: { [root.id]: root.check },
+        }));
       } catch (error) {
         if (!isCurrent()) return;
         const { kind, path } = diffFailureOf(error);
@@ -91,14 +114,125 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
     });
   }
 
-  /** Stops the build, or forgets the shown diff - also when the folders of the card change. */
+  /**
+   * Stops the build, or forgets the shown diff - also when the folders of the card change. Not during a
+   * sync: the card waits for it.
+   */
   reset(): Promise<void> {
+    if (this.container.state.status.type === "syncing") return Promise.resolve();
     this.request += 1;
-    this.updateView({ run: null, expanded: [], scrollTop: 0 });
-    this.container.reduce((s) => ({ ...s, status: { type: "idle" } }));
+    this.forgetTree();
+    this.container.reduce((s) => ({ ...s, status: { type: "idle" }, checks: {}, lastSync: null }));
     return this.repository.cancel(this.profileId).catch((error: unknown) => {
       this.errorLog.unexpected("diff.reset", error);
     });
+  }
+
+  /** Checks or unchecks a node of the shown diff, with all it holds; the core says what changed. */
+  toggle(nodeId: number): Promise<void> {
+    const { status } = this.container.state;
+    if (status.type !== "ready") return Promise.resolve();
+    const { run } = status;
+
+    this.pendingToggles += 1;
+    this.container.reduce((s) => ({ ...s, toggling: true }));
+    return this.container.launch(async (scope) => {
+      try {
+        const toggled = await this.repository.toggle(this.profileId, run, nodeId);
+        scope.reduce((s) =>
+          s.status.type === "ready" && s.status.run === run
+            ? {
+                ...s,
+                status: { ...s.status, totals: toggled.totals },
+                checks: this.applied(s.checks, nodeId, toggled),
+              }
+            : s,
+        );
+      } catch (error) {
+        const { kind } = diffFailureOf(error);
+        // Another build or none: the core's diff is shown again
+        if (kind === "diffStale" || kind === "diffNotReady") void this.load();
+        else this.errorLog.unexpected("diff.toggle", error);
+      } finally {
+        this.pendingToggles -= 1;
+        const toggling = this.pendingToggles > 0;
+        scope.reduce((s) => ({ ...s, toggling }));
+      }
+    });
+  }
+
+  /** Whether the shown diff can be synced now: something is included, no toggle is on its way. */
+  canSync(): boolean {
+    const { status, toggling } = this.container.state;
+    return status.type === "ready" && status.totals.items > 0 && !toggling;
+  }
+
+  /**
+   * Syncs the included part of the shown diff. The tabs wait meanwhile; after it the diff is forgotten -
+   * the folders are another now - and the failures, if any, are shown at once.
+   */
+  sync(): Promise<void> {
+    const { status } = this.container.state;
+    if (status.type !== "ready" || !this.canSync()) return Promise.resolve();
+    const { root, run } = status;
+    const request = ++this.request;
+
+    this.activity.begin(this.profileId);
+    this.container.reduce((s) => ({
+      ...s,
+      status: { type: "syncing", root, run, progress: NO_SYNC_PROGRESS },
+    }));
+    return this.container.launch(async (scope) => {
+      try {
+        const report = await this.syncs.run(this.profileId, run, (progress) => {
+          if (request !== this.request) return;
+          scope.reduce((s) =>
+            s.status.type === "syncing" ? { ...s, status: { ...s.status, progress } } : s,
+          );
+        });
+        this.forgetTree();
+        scope.reduce((s) => ({
+          ...s,
+          status: { type: "idle" },
+          checks: {},
+          lastSync: report,
+          dialog:
+            report.failures.length > 0 ? { type: "failures", failures: report.failures } : null,
+        }));
+      } catch (error) {
+        this.forgetTree();
+        const { kind, path } = diffFailureOf(error);
+        if (kind === "unexpected") this.errorLog.unexpected("diff.sync", error);
+        scope.reduce((s) => ({
+          ...s,
+          checks: {},
+          ...(kind === "diffOutdated"
+            ? { status: { type: "idle" }, dialog: { type: "outdated" } }
+            : { status: { type: "failed", kind, path } }),
+        }));
+      } finally {
+        this.activity.end(this.profileId);
+      }
+    });
+  }
+
+  /** Stops the sync before its next step; what was done stays done. */
+  cancelSync(): Promise<void> {
+    if (this.container.state.status.type !== "syncing") return Promise.resolve();
+    return this.syncs.cancel(this.profileId).catch((error: unknown) => {
+      this.errorLog.unexpected("diff.cancelSync", error);
+    });
+  }
+
+  /** The failures of the last sync, again. */
+  showFailures(): void {
+    const failures = this.container.state.lastSync?.failures ?? [];
+    if (failures.length === 0) return;
+    this.container.reduce((s) => ({ ...s, dialog: { type: "failures", failures } }));
+  }
+
+  closeDialog(): void {
+    this.container.reduce((s) => ({ ...s, dialog: null }));
   }
 
   toggleShowAll(): void {
@@ -124,18 +258,60 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
   }
 
   /**
-   * The children of a folder for the tree. A diff forgotten meanwhile has none; any other failure is
-   * logged and shows the folder empty.
+   * The children of a folder for the tree, their checkboxes kept. A diff forgotten meanwhile has none; any
+   * other failure is logged and shows the folder empty.
    */
   async children(nodeId: number): Promise<DiffNode[]> {
     try {
-      return await this.repository.children(this.profileId, nodeId, this.container.state.showAll);
+      const children = await this.repository.children(
+        this.profileId,
+        nodeId,
+        this.container.state.showAll,
+      );
+      for (const child of children) this.parents.set(child.id, nodeId);
+      this.container.reduce((s) => ({
+        ...s,
+        checks: { ...s.checks, ...Object.fromEntries(children.map((c) => [c.id, c.check])) },
+      }));
+      return children;
     } catch (error) {
       if (diffFailureOf(error).kind !== "diffNotReady") {
         this.errorLog.unexpected("diff.children", error);
       }
       return [];
     }
+  }
+
+  /** The checkboxes after a toggle: what is inside the node takes its state, the rest - the core's. */
+  private applied(
+    checks: Record<number, CheckState | null>,
+    nodeId: number,
+    toggled: Toggled,
+  ): Record<number, CheckState | null> {
+    const own = toggled.nodes[0]?.check ?? null;
+    const next = { ...checks };
+    for (const key of Object.keys(next)) {
+      const id = Number(key);
+      if (next[id] !== null && this.isInside(id, nodeId)) next[id] = own;
+    }
+    for (const { id, check } of toggled.nodes) next[id] = check;
+    return next;
+  }
+
+  private isInside(id: number, folder: number): boolean {
+    for (
+      let parent = this.parents.get(id);
+      parent !== undefined;
+      parent = this.parents.get(parent)
+    ) {
+      if (parent === folder) return true;
+    }
+    return false;
+  }
+
+  private forgetTree(): void {
+    this.parents.clear();
+    this.updateView({ run: null, expanded: [], scrollTop: 0 });
   }
 
   private updateView(patch: Partial<DiffView>): void {

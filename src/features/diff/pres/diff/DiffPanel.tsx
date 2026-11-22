@@ -1,23 +1,27 @@
 import { useTranslation } from "react-i18next";
 
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
 import { hasChanges } from "../../domain/DiffNode";
+import type { SyncReport } from "../../domain/SyncReport";
 import { ChangeCountsView } from "./ChangeCountsView";
 import type { DiffProcessor } from "./DiffProcessor";
 import type { DiffState } from "./DiffState";
 import { DiffTreeView } from "./DiffTreeView";
 import { failureText } from "./failureText";
+import { SyncDialogs } from "./SyncDialogs";
 
 /** The skeleton rows while the folders are scanned. */
 const SKELETON_ROWS = 6;
 
 /**
  * The tree of differences (section 1): the title with what changes in all and «show all», below - the tree,
- * or where the diff is: none yet, being built, failed, nothing differs.
+ * or where the diff is: none yet, being built, failed, nothing differs, how the last sync ended. The tree
+ * stays while it is synced, its checkboxes wait.
  */
 export function DiffPanel({ state, processor }: { state: DiffState; processor: DiffProcessor }) {
   const { t } = useTranslation(["diff", "shell"]);
@@ -27,7 +31,9 @@ export function DiffPanel({ state, processor }: { state: DiffState; processor: D
     <div className="flex h-full flex-col gap-3">
       <header className="flex items-center gap-3">
         <h2 className="text-sm text-muted-foreground">{t("shell:tree_title")}</h2>
-        {status.type === "ready" && <ChangeCountsView counts={status.root.changes} />}
+        {(status.type === "ready" || status.type === "syncing") && (
+          <ChangeCountsView counts={status.root.changes} />
+        )}
         <div className="ml-auto flex items-center gap-2">
           <Switch
             id="diff-show-all"
@@ -41,6 +47,7 @@ export function DiffPanel({ state, processor }: { state: DiffState; processor: D
         </div>
       </header>
       <Body state={state} processor={processor} />
+      <SyncDialogs dialog={state.dialog} processor={processor} />
     </div>
   );
 }
@@ -51,7 +58,11 @@ function Body({ state, processor }: { state: DiffState; processor: DiffProcessor
 
   switch (status.type) {
     case "idle":
-      return <Message>{t("shell:tree_empty")}</Message>;
+      return state.lastSync ? (
+        <SyncSummary report={state.lastSync} onShowFailures={() => processor.showFailures()} />
+      ) : (
+        <Message>{t("shell:tree_empty")}</Message>
+      );
     case "loading":
     case "building":
       return (
@@ -66,6 +77,7 @@ function Body({ state, processor }: { state: DiffState; processor: DiffProcessor
         <Message className="text-destructive">{failureText(t, status.kind, status.path)}</Message>
       );
     case "ready":
+    case "syncing":
       // Nothing to show: no changes, and the unchanged hidden or none at all
       if (!hasChanges(status.root.changes) && (!state.showAll || !status.root.hasChildren)) {
         return <Message>{t("no_differences")}</Message>;
@@ -76,10 +88,40 @@ function Body({ state, processor }: { state: DiffState; processor: DiffProcessor
           root={status.root}
           run={status.run}
           showAll={state.showAll}
+          checks={state.checks}
+          checkable={status.type === "ready"}
           processor={processor}
         />
       );
   }
+}
+
+/** How the last sync ended: done, stopped; the failures - in a dialog. */
+function SyncSummary({
+  report,
+  onShowFailures,
+}: {
+  report: SyncReport;
+  onShowFailures: () => void;
+}) {
+  const { t } = useTranslation("diff");
+  const failed = report.failures.length;
+
+  return (
+    <div className="m-auto flex max-w-md flex-col items-center gap-2 text-center text-sm">
+      <p className="text-muted-foreground">
+        {t(report.cancelled ? "sync_cancelled" : "sync_done", { count: report.done })}
+      </p>
+      {failed > 0 && (
+        <p className="flex items-center gap-2 text-destructive">
+          {t("sync_failed_count", { count: failed })}
+          <Button variant="outline" size="sm" onClick={onShowFailures}>
+            {t("sync_failures_show")}
+          </Button>
+        </p>
+      )}
+    </div>
+  );
 }
 
 function Message({ children, className }: { children: string; className?: string }) {

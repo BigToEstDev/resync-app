@@ -1,29 +1,100 @@
-//! The diffs of the profiles, in memory only: one per profile, being built or ready.
+//! The diffs of the profiles, in memory only: one per profile - being built, ready with what the user
+//! excluded, or being synced.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use resync_core::cancel::CancelToken;
-use resync_core::diff::DiffTree;
+use resync_core::diff::{DiffNode, DiffTree, NodeId};
 use resync_core::profile::ProfileId;
-use serde::Serialize;
+use resync_core::sync::{CheckState, Selection, Totals, totals};
+use serde::{Deserialize, Serialize};
 
 /// A build of a diff; a newer build of the profile makes an older one stale, so a late result of a
 /// cancelled build never replaces the diff of the next one. The UI keys what it remembers of a diff (the
-/// open folders) by it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+/// open folders) by it, and names the diff it syncs with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct RunId(u64);
 
+/// Why the diff of a profile cannot be used as asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiffsError {
+    /// There is no ready diff.
+    NotReady,
+    /// The UI names a build that is not the profile's current one.
+    Stale,
+    /// The profile is being synced.
+    Busy,
+    NoSuchNode,
+}
+
+/// A node as the UI shows it: with its checkbox.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NodeView {
+    #[serde(flatten)]
+    pub node: DiffNode,
+    /// `None` - nothing to sync in it, no checkbox.
+    pub check: Option<CheckState>,
+}
+
+/// A ready diff: its root, how much the sync does, its build.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiffReady {
+    pub root: NodeView,
+    pub totals: Totals,
+    pub run: RunId,
+}
+
+/// The checkboxes changed by a toggle: of the node and the folders above it; what is inside the node
+/// takes the node's state.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Toggled {
+    pub nodes: Vec<NodeCheck>,
+    pub totals: Totals,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NodeCheck {
+    pub id: NodeId,
+    pub check: Option<CheckState>,
+}
+
+/// What a sync of a profile works with.
+pub struct SyncJob {
+    pub tree: Arc<DiffTree>,
+    pub selection: Arc<Selection>,
+    pub cancel: CancelToken,
+}
+
 enum Slot {
-    Building { run: RunId, cancel: CancelToken },
-    Ready { run: RunId, tree: Arc<DiffTree> },
+    Building {
+        run: RunId,
+        cancel: CancelToken,
+    },
+    Ready {
+        run: RunId,
+        tree: Arc<DiffTree>,
+        selection: Selection,
+    },
+    /// The tree stays readable while the sync runs; nothing of it changes.
+    Syncing {
+        run: RunId,
+        tree: Arc<DiffTree>,
+        cancel: CancelToken,
+    },
 }
 
 impl Slot {
     fn run(&self) -> RunId {
         match self {
-            Self::Building { run, .. } | Self::Ready { run, .. } => *run,
+            Self::Building { run, .. } | Self::Ready { run, .. } | Self::Syncing { run, .. } => {
+                *run
+            }
         }
     }
 }
@@ -36,7 +107,9 @@ pub struct Diffs {
 
 impl Diffs {
     /// Starts a build of the profile's diff: the one being built is cancelled, the ready one forgotten.
-    pub fn start(&mut self, profile: ProfileId) -> (RunId, CancelToken) {
+    /// Not while the profile is synced.
+    pub fn start(&mut self, profile: ProfileId) -> Result<(RunId, CancelToken), DiffsError> {
+        self.not_syncing(profile)?;
         self.discard(profile);
         let run = RunId(self.next_run);
         self.next_run += 1;
@@ -48,22 +121,26 @@ impl Diffs {
                 cancel: cancel.clone(),
             },
         );
-        (run, cancel)
+        Ok((run, cancel))
     }
 
-    /// Keeps the tree of a build if it is still the profile's current one; `false` - it is stale.
-    pub fn finish(&mut self, profile: ProfileId, run: RunId, tree: DiffTree) -> bool {
+    /// Keeps the tree of a build if it is still the profile's current one, nothing excluded; `None` -
+    /// it is stale.
+    pub fn finish(&mut self, profile: ProfileId, run: RunId, tree: DiffTree) -> Option<DiffReady> {
         if !self.is_current(profile, run) {
-            return false;
+            return None;
         }
+        let selection = Selection::new(&tree);
+        let ready = ready_view(run, &tree, &selection);
         self.slots.insert(
             profile,
             Slot::Ready {
                 run,
                 tree: Arc::new(tree),
+                selection,
             },
         );
-        true
+        Some(ready)
     }
 
     /// Forgets a build that failed, if it is still the current one.
@@ -73,22 +150,150 @@ impl Diffs {
         }
     }
 
-    /// The ready diff of the profile and its build; `None` while it is built or when there is none.
-    pub fn ready(&self, profile: ProfileId) -> Option<(RunId, Arc<DiffTree>)> {
+    /// The ready diff of the profile; `None` while it is built or synced, or when there is none.
+    pub fn ready(&self, profile: ProfileId) -> Option<DiffReady> {
         match self.slots.get(&profile)? {
-            Slot::Ready { run, tree } => Some((*run, tree.clone())),
-            Slot::Building { .. } => None,
+            Slot::Ready {
+                run,
+                tree,
+                selection,
+            } => Some(ready_view(*run, tree, selection)),
+            _ => None,
         }
     }
 
-    pub fn tree(&self, profile: ProfileId) -> Option<Arc<DiffTree>> {
-        self.ready(profile).map(|(_, tree)| tree)
+    /// The children of a folder with their checkboxes; while synced - without them, nothing changes.
+    pub fn children(
+        &self,
+        profile: ProfileId,
+        node: NodeId,
+        with_unchanged: bool,
+    ) -> Result<Vec<NodeView>, DiffsError> {
+        let (tree, selection) = match self.slots.get(&profile) {
+            Some(Slot::Ready {
+                tree, selection, ..
+            }) => (tree, Some(selection)),
+            Some(Slot::Syncing { tree, .. }) => (tree, None),
+            _ => return Err(DiffsError::NotReady),
+        };
+        let children = tree
+            .children(node, with_unchanged)
+            .ok_or(DiffsError::NoSuchNode)?;
+        Ok(children
+            .into_iter()
+            .map(|child| NodeView {
+                node: child.clone(),
+                check: selection.and_then(|s| s.state(tree, child.id())),
+            })
+            .collect())
     }
 
-    /// Cancels the build of the profile's diff and forgets the diff.
-    pub fn discard(&mut self, profile: ProfileId) {
-        if let Some(Slot::Building { cancel, .. }) = self.slots.remove(&profile) {
+    /// Checks or unchecks a node of the ready diff `run`.
+    pub fn toggle(
+        &mut self,
+        profile: ProfileId,
+        run: RunId,
+        node: NodeId,
+    ) -> Result<Toggled, DiffsError> {
+        let (tree, selection) = self.ready_mut(profile, run)?;
+        if tree.node(node).is_none() {
+            return Err(DiffsError::NoSuchNode);
+        }
+        selection.toggle(tree, node);
+
+        let mut nodes = Vec::new();
+        let mut current = Some(node);
+        while let Some(id) = current {
+            nodes.push(NodeCheck {
+                id,
+                check: selection.state(tree, id),
+            });
+            current = tree.parent(id);
+        }
+        Ok(Toggled {
+            nodes,
+            totals: totals(tree, selection),
+        })
+    }
+
+    /// Starts the sync of the ready diff `run`: from now on it is not built again or changed until
+    /// [`Self::end_sync`].
+    pub fn begin_sync(&mut self, profile: ProfileId, run: RunId) -> Result<SyncJob, DiffsError> {
+        self.ready_mut(profile, run)?;
+        let Some(Slot::Ready {
+            run,
+            tree,
+            selection,
+        }) = self.slots.remove(&profile)
+        else {
+            unreachable!("checked to be ready");
+        };
+        let cancel = CancelToken::new();
+        self.slots.insert(
+            profile,
+            Slot::Syncing {
+                run,
+                tree: tree.clone(),
+                cancel: cancel.clone(),
+            },
+        );
+        Ok(SyncJob {
+            tree,
+            selection: Arc::new(selection),
+            cancel,
+        })
+    }
+
+    /// The sync has ended: the diff is no longer what the folders are - it is forgotten.
+    pub fn end_sync(&mut self, profile: ProfileId, run: RunId) {
+        if matches!(self.slots.get(&profile), Some(Slot::Syncing { run: r, .. }) if *r == run) {
+            self.slots.remove(&profile);
+        }
+    }
+
+    pub fn cancel_sync(&self, profile: ProfileId) {
+        if let Some(Slot::Syncing { cancel, .. }) = self.slots.get(&profile) {
             cancel.cancel();
+        }
+    }
+
+    /// `Busy` while the profile is synced: its folders and the profile itself stay as they are.
+    pub fn not_syncing(&self, profile: ProfileId) -> Result<(), DiffsError> {
+        match self.slots.get(&profile) {
+            Some(Slot::Syncing { .. }) => Err(DiffsError::Busy),
+            _ => Ok(()),
+        }
+    }
+
+    /// Cancels the build of the profile's diff and forgets the diff. Not while it is synced - then it
+    /// is left to the sync.
+    pub fn discard(&mut self, profile: ProfileId) {
+        match self.slots.get(&profile) {
+            Some(Slot::Syncing { .. }) | None => {}
+            Some(Slot::Building { cancel, .. }) => {
+                cancel.cancel();
+                self.slots.remove(&profile);
+            }
+            Some(Slot::Ready { .. }) => {
+                self.slots.remove(&profile);
+            }
+        }
+    }
+
+    fn ready_mut(
+        &mut self,
+        profile: ProfileId,
+        run: RunId,
+    ) -> Result<(&DiffTree, &mut Selection), DiffsError> {
+        match self.slots.get_mut(&profile) {
+            Some(Slot::Ready {
+                run: current,
+                tree,
+                selection,
+            }) if *current == run => Ok((tree, selection)),
+            Some(Slot::Ready { .. } | Slot::Building { .. }) => Err(DiffsError::Stale),
+            Some(Slot::Syncing { .. }) => Err(DiffsError::Busy),
+            None => Err(DiffsError::NotReady),
         }
     }
 
@@ -96,6 +301,17 @@ impl Diffs {
         self.slots
             .get(&profile)
             .is_some_and(|slot| slot.run() == run)
+    }
+}
+
+fn ready_view(run: RunId, tree: &DiffTree, selection: &Selection) -> DiffReady {
+    DiffReady {
+        root: NodeView {
+            node: tree.root().clone(),
+            check: selection.state(tree, NodeId::ROOT),
+        },
+        totals: totals(tree, selection),
+        run,
     }
 }
 
@@ -126,16 +342,27 @@ mod tests {
         .unwrap()
     }
 
+    fn ready(diffs: &mut Diffs, profile: ProfileId) -> RunId {
+        let (run, _) = diffs.start(profile).unwrap();
+        diffs.finish(profile, run, tree()).unwrap();
+        run
+    }
+
+    fn first_child(diffs: &Diffs, profile: ProfileId) -> NodeView {
+        diffs.children(profile, NodeId::ROOT, false).unwrap()[0].clone()
+    }
+
     #[test]
     fn a_finished_build_is_ready() {
         let mut diffs = Diffs::default();
         let profile = ProfileId::new();
 
-        let (run, _) = diffs.start(profile);
-        assert!(diffs.tree(profile).is_none());
-        assert!(diffs.finish(profile, run, tree()));
-        assert!(diffs.tree(profile).is_some());
-        assert_eq!(diffs.ready(profile).map(|(ready, _)| ready), Some(run));
+        let (run, _) = diffs.start(profile).unwrap();
+        assert!(diffs.ready(profile).is_none());
+        assert!(diffs.finish(profile, run, tree()).is_some());
+        let ready = diffs.ready(profile).unwrap();
+        assert_eq!(ready.run, run);
+        assert_eq!(ready.root.check, Some(CheckState::Included));
     }
 
     #[test]
@@ -143,13 +370,13 @@ mod tests {
         let mut diffs = Diffs::default();
         let profile = ProfileId::new();
 
-        let (old, old_cancel) = diffs.start(profile);
-        let (new, _) = diffs.start(profile);
+        let (old, old_cancel) = diffs.start(profile).unwrap();
+        let (new, _) = diffs.start(profile).unwrap();
 
         assert!(old_cancel.is_cancelled());
-        assert!(!diffs.finish(profile, old, tree()));
+        assert!(diffs.finish(profile, old, tree()).is_none());
         diffs.fail(profile, old);
-        assert!(diffs.finish(profile, new, tree()));
+        assert!(diffs.finish(profile, new, tree()).is_some());
     }
 
     #[test]
@@ -157,12 +384,12 @@ mod tests {
         let mut diffs = Diffs::default();
         let profile = ProfileId::new();
 
-        let (run, cancel) = diffs.start(profile);
+        let (run, cancel) = diffs.start(profile).unwrap();
         diffs.discard(profile);
 
         assert!(cancel.is_cancelled());
-        assert!(!diffs.finish(profile, run, tree()));
-        assert!(diffs.tree(profile).is_none());
+        assert!(diffs.finish(profile, run, tree()).is_none());
+        assert!(diffs.ready(profile).is_none());
     }
 
     #[test]
@@ -170,9 +397,78 @@ mod tests {
         let mut diffs = Diffs::default();
         let (a, b) = (ProfileId::new(), ProfileId::new());
 
-        let (run, _) = diffs.start(a);
-        diffs.finish(a, run, tree());
+        ready(&mut diffs, a);
 
-        assert!(diffs.tree(b).is_none());
+        assert!(diffs.ready(b).is_none());
+        assert_eq!(
+            diffs.children(b, NodeId::ROOT, false).unwrap_err(),
+            DiffsError::NotReady
+        );
+    }
+
+    #[test]
+    fn a_toggle_changes_the_node_and_the_folders_above() {
+        let mut diffs = Diffs::default();
+        let profile = ProfileId::new();
+        let run = ready(&mut diffs, profile);
+        let child = first_child(&diffs, profile);
+
+        let toggled = diffs.toggle(profile, run, child.node.id()).unwrap();
+
+        assert_eq!(toggled.nodes[0].check, Some(CheckState::Excluded));
+        assert_eq!(toggled.nodes.last().unwrap().id, NodeId::ROOT);
+        assert_eq!(
+            first_child(&diffs, profile).check,
+            Some(CheckState::Excluded)
+        );
+    }
+
+    #[test]
+    fn a_toggle_of_another_build_is_stale() {
+        let mut diffs = Diffs::default();
+        let profile = ProfileId::new();
+        let old = ready(&mut diffs, profile);
+        ready(&mut diffs, profile);
+
+        let result = diffs.toggle(profile, old, NodeId::ROOT);
+
+        assert_eq!(result.unwrap_err(), DiffsError::Stale);
+    }
+
+    #[test]
+    fn a_synced_profile_is_not_built_changed_or_discarded() {
+        let mut diffs = Diffs::default();
+        let profile = ProfileId::new();
+        let run = ready(&mut diffs, profile);
+
+        let job = diffs.begin_sync(profile, run).unwrap();
+
+        assert_eq!(diffs.start(profile).unwrap_err(), DiffsError::Busy);
+        assert_eq!(
+            diffs.toggle(profile, run, NodeId::ROOT).unwrap_err(),
+            DiffsError::Busy
+        );
+        assert_eq!(diffs.begin_sync(profile, run).err(), Some(DiffsError::Busy));
+        diffs.discard(profile);
+        assert!(diffs.children(profile, NodeId::ROOT, false).is_ok());
+
+        diffs.cancel_sync(profile);
+        assert!(job.cancel.is_cancelled());
+    }
+
+    #[test]
+    fn a_finished_sync_forgets_the_diff() {
+        let mut diffs = Diffs::default();
+        let profile = ProfileId::new();
+        let run = ready(&mut diffs, profile);
+        diffs.begin_sync(profile, run).unwrap();
+
+        diffs.end_sync(profile, run);
+
+        assert!(diffs.not_syncing(profile).is_ok());
+        assert_eq!(
+            diffs.children(profile, NodeId::ROOT, false).unwrap_err(),
+            DiffsError::NotReady
+        );
     }
 }

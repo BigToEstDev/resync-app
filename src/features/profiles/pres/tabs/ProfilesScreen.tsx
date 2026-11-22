@@ -24,8 +24,10 @@ import { TabsDnd } from "./TabsDnd";
  * empty.
  */
 export function ProfilesScreen({ children }: { children: (profile: Profile | null) => ReactNode }) {
-  const { profiles, errorLog } = useAppContainer();
-  const [state, processor] = useProcessor(() => new ProfilesProcessor(profiles, errorLog));
+  const { profiles, syncActivity, errorLog } = useAppContainer();
+  const [state, processor] = useProcessor(
+    () => new ProfilesProcessor(profiles, syncActivity, errorLog),
+  );
   const active = state.profiles.find((p) => p.id === state.activeId) ?? null;
 
   return (
@@ -35,6 +37,7 @@ export function ProfilesScreen({ children }: { children: (profile: Profile | nul
         <NewProfileButton
           canCreate={processor.canCreate()}
           limitReached={state.profiles.length >= PROFILES_MAX}
+          locked={state.locked}
           onClick={() => processor.openCreate()}
         />
       </Section>
@@ -91,6 +94,7 @@ function Tabs({ state, processor }: { state: ProfilesState; processor: ProfilesP
             profile={profile}
             index={index}
             active={profile.id === state.activeId}
+            locked={state.locked}
             onSelect={() => processor.select(profile.id)}
             onDelete={() => processor.askDelete(profile)}
             onMoveBy={(step) => void processor.moveBy(profile.id, step)}
@@ -120,19 +124,26 @@ function TabStrip({ children }: { children: ReactNode }) {
 function NewProfileButton({
   canCreate,
   limitReached,
+  locked,
   onClick,
 }: {
   canCreate: boolean;
   limitReached: boolean;
+  locked: boolean;
   onClick: () => void;
 }) {
   const { t } = useTranslation("profiles");
+  const hint = locked
+    ? t("locked_while_sync")
+    : limitReached
+      ? t("error_limit_reached", { max: PROFILES_MAX })
+      : undefined;
 
   return (
     <ShellIconButton
       icon={Plus}
       label={t("new_profile")}
-      hint={limitReached ? t("error_limit_reached", { max: PROFILES_MAX }) : undefined}
+      hint={hint}
       tooltipSide="bottom"
       disabled={!canCreate}
       onClick={onClick}

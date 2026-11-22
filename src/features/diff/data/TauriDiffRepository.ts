@@ -1,23 +1,10 @@
 import { listen } from "@tauri-apps/api/event";
 
-import { invokeCommand, knownKind } from "@/core/tauri/invokeCommand";
+import { invokeCommand } from "@/core/tauri/invokeCommand";
 
-import { DiffFailure, type DiffFailureKind } from "../domain/DiffFailure";
-import type { DiffNode, DiffReady } from "../domain/DiffNode";
+import type { DiffNode, DiffReady, Toggled } from "../domain/DiffNode";
 import type { DiffRepository } from "../domain/DiffRepository";
-
-const KNOWN_KINDS: readonly DiffFailureKind[] = [
-  "foldersNotChosen",
-  "sourceMissing",
-  "sourceNotFolder",
-  "destinationNotFolder",
-  "folderUnreadable",
-  "samePath",
-  "nestedPath",
-  "notFound",
-  "cancelled",
-  "diffNotReady",
-];
+import { toDiffFailure } from "./toDiffFailure";
 
 /** The event of the progress of a build (`src-tauri/src/commands/diff.rs`). */
 const PROGRESS_EVENT = "diff-progress";
@@ -27,19 +14,13 @@ interface ProgressPayload {
   scanned: number;
 }
 
-function toFailure(error: unknown): DiffFailure {
-  const path =
-    typeof error === "object" && error !== null && "path" in error ? String(error.path) : null;
-  return new DiffFailure(knownKind(error, KNOWN_KINDS), path, error);
-}
-
 function call<T>(command: string, args: Record<string, unknown>): Promise<T> {
-  return invokeCommand<T>(command, args, toFailure);
+  return invokeCommand<T>(command, args, toDiffFailure);
 }
 
 /**
- * The diff through `diff_build` / `diff_get` / `diff_children` / `diff_cancel` and the `diff-progress`
- * event.
+ * The diff through `diff_build` / `diff_get` / `diff_children` / `diff_toggle` / `diff_cancel` and the
+ * `diff-progress` event.
  */
 export class TauriDiffRepository implements DiffRepository {
   async build(profileId: string, onProgress: (scanned: number) => void): Promise<DiffReady> {
@@ -60,6 +41,10 @@ export class TauriDiffRepository implements DiffRepository {
 
   children(profileId: string, nodeId: number, withUnchanged: boolean): Promise<DiffNode[]> {
     return call<DiffNode[]>("diff_children", { id: profileId, node: nodeId, withUnchanged });
+  }
+
+  toggle(profileId: string, run: number, nodeId: number): Promise<Toggled> {
+    return call<Toggled>("diff_toggle", { id: profileId, run, node: nodeId });
   }
 
   cancel(profileId: string): Promise<void> {

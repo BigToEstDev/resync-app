@@ -9,17 +9,24 @@ import { Workspace } from "./Workspace";
 
 /**
  * The workspace of one profile: its card with the button of the diff on the left, the diff on the right.
- * Both share one diff; a change of the folders in the card forgets it. Made anew for every profile (`key`).
+ * Both share one diff; a change of the folders in the card forgets it, and they wait while it is synced. Made anew for every profile (`key`).
  */
 export function ProfileWorkspace({ profileId }: { profileId: string }) {
-  const { diff, diffViews, errorLog } = useAppContainer();
+  const { diff, sync, diffViews, syncActivity, errorLog } = useAppContainer();
   const [state, processor] = useProcessor(
-    () => new DiffProcessor(profileId, diff, diffViews, errorLog),
+    () => new DiffProcessor(profileId, diff, sync, diffViews, syncActivity, errorLog),
   );
 
   return (
     <Workspace
-      card={<SyncCard profileId={profileId} onPairChanged={() => void processor.reset()} />}
+      card={
+        <SyncCard
+          profileId={profileId}
+          // The folders being synced stay as they are
+          disabled={state.status.type === "syncing"}
+          onPairChanged={() => void processor.reset()}
+        />
+      }
       cardActions={<DiffButton state={state} processor={processor} />}
       tree={<DiffPanel state={state} processor={processor} />}
     />

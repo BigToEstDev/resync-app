@@ -4,3 +4,4 @@ pub mod diff;
 pub mod profiles;
 pub mod session;
 pub mod settings;
+pub mod sync;

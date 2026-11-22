@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { MemorySyncActivity } from "@/core/activity/SyncActivity";
 import type { ErrorLog } from "@/core/log/ErrorLog";
 
 import { PROFILES_MAX, type Profile } from "../../domain/Profile";
@@ -49,9 +50,13 @@ class FakeRepository implements ProfileRepository {
   };
 }
 
-async function started(repository: FakeRepository): Promise<ProfilesProcessor> {
-  const processor = new ProfilesProcessor(repository, silentLog);
+async function started(
+  repository: FakeRepository,
+  activity = new MemorySyncActivity(),
+): Promise<ProfilesProcessor> {
+  const processor = new ProfilesProcessor(repository, activity, silentLog);
   processor.container.attach();
+  processor.start();
   await processor.load();
   return processor;
 }
@@ -181,5 +186,31 @@ describe("ProfilesProcessor", () => {
     await processor.moveTo("b", "a");
 
     expect(processor.container.state.profiles.map((p) => p.id)).toEqual(["a", "b"]);
+  });
+
+  it("waits while a profile is synced: no switch, no new profile, no delete", async () => {
+    const repository = new FakeRepository();
+    await repository.create("a");
+    await repository.create("b");
+    const activity = new MemorySyncActivity();
+    const processor = await started(repository, activity);
+    const [first, second] = processor.container.state.profiles;
+
+    activity.begin(first.id);
+    processor.select(second.id);
+    processor.openCreate();
+    processor.askDelete(second);
+
+    expect(processor.container.state).toMatchObject({
+      locked: true,
+      activeId: first.id,
+      create: null,
+      remove: null,
+    });
+    expect(processor.canCreate()).toBe(false);
+
+    activity.end(first.id);
+    processor.select(second.id);
+    expect(processor.container.state).toMatchObject({ locked: false, activeId: second.id });
   });
 });

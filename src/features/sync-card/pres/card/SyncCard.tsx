@@ -21,13 +21,15 @@ const BUSY_LOOK_DELAY_MS = 300;
  * The card of a profile (section 3): the source and the destination one over the other, the direction in
  * the middle between them, the swap on the right. Made anew for every profile (`key`).
  *
- * `onPairChanged` - the folders or the direction were saved changed.
+ * `onPairChanged` - the folders or the direction were saved changed; `disabled` - they may not change now.
  */
 export function SyncCard({
   profileId,
+  disabled = false,
   onPairChanged,
 }: {
   profileId: string;
+  disabled?: boolean;
   onPairChanged?: () => void;
 }) {
   const { t } = useTranslation(["card", "common"]);
@@ -39,7 +41,8 @@ export function SyncCard({
     },
   );
   // The processor ignores clicks while busy at once; the controls look busy only when it lasts
-  const busy = useDelayedFlag(state.picking !== null || state.saving, BUSY_LOOK_DELAY_MS);
+  const busy =
+    useDelayedFlag(state.picking !== null || state.saving, BUSY_LOOK_DELAY_MS) || disabled;
 
   if (state.status === "loading") return <CardSkeleton />;
 

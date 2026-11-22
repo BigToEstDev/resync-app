@@ -1,17 +1,20 @@
 import {
   asyncDataLoaderFeature,
+  CheckedState,
+  checkboxesFeature,
   hotkeysCoreFeature,
   selectionFeature,
+  type FeatureImplementation,
   type ItemInstance,
 } from "@headless-tree/core";
 import { useTree } from "@headless-tree/react";
 import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ScrollArea } from "@/components/ui/scroll-area";
 
-import { ROOT_NODE_ID, type DiffNode } from "../../domain/DiffNode";
+import { ROOT_NODE_ID, type CheckState, type DiffNode } from "../../domain/DiffNode";
 import { DiffRow } from "./DiffRow";
 import type { DiffProcessor } from "./DiffProcessor";
 
@@ -26,21 +29,32 @@ const ROOT_ID = String(ROOT_NODE_ID);
  * The tree of one diff, loaded folder by folder as they open; only the visible rows are rendered. Made
  * anew for every build (`key`); `showAll` reloads the open folders in place. Opens as it was left: the
  * same folders open, scrolled to the same place - once they are loaded again.
+ *
+ * The checkboxes mark what is excluded. They are the core's (`checks`): the tree only shows them and sends a click - its own
+ * propagation would load every folder below a clicked one. `checkable` - they can be clicked now.
  */
 export function DiffTreeView({
   root,
   run,
   showAll,
+  checks,
+  checkable,
   processor,
 }: {
   root: DiffNode;
   run: number;
   showAll: boolean;
+  checks: Record<number, CheckState | null>;
+  checkable: boolean;
   processor: DiffProcessor;
 }) {
   const { t } = useTranslation(["diff", "shell"]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const virtualizerRef = useRef<Virtualizer<HTMLDivElement, Element> | null>(null);
+
+  const checksRef = useRef(checks);
+  checksRef.current = checks;
+  const checksFromCore = useMemo(() => coreChecks(checksRef, processor), [processor]);
 
   const [left] = useState(() => processor.treeView(run));
   const [expanded, setExpanded] = useState(left.expanded);
@@ -62,7 +76,15 @@ export function DiffTreeView({
       },
     },
     scrollToItem: (item) => virtualizerRef.current?.scrollToIndex(item.getItemMeta().index),
-    features: [asyncDataLoaderFeature, selectionFeature, hotkeysCoreFeature],
+    propagateCheckedState: false,
+    canCheckFolders: true,
+    features: [
+      asyncDataLoaderFeature,
+      selectionFeature,
+      checkboxesFeature,
+      checksFromCore,
+      hotkeysCoreFeature,
+    ],
   });
 
   // The open folders get their children anew with or without the unchanged ones; the old stay meanwhile
@@ -122,6 +144,7 @@ export function DiffTreeView({
               <DiffRow
                 key={item.getId()}
                 item={item}
+                checkable={checkable}
                 style={{
                   position: "absolute",
                   top: 0,
@@ -139,6 +162,31 @@ export function DiffTreeView({
   );
 }
 
+/** The checkbox marks what is left out: checked - excluded, clear - synced. */
+const CHECKED_STATES: Record<CheckState, CheckedState> = {
+  included: CheckedState.Unchecked,
+  excluded: CheckedState.Checked,
+  partial: CheckedState.Indeterminate,
+};
+
+/** The checkboxes of `checksFeature` read from the core's states; a click goes to the core. */
+function coreChecks(
+  checks: { readonly current: Record<number, CheckState | null> },
+  processor: DiffProcessor,
+): FeatureImplementation<DiffNode> {
+  return {
+    key: "core-checks",
+    overwrites: ["checkboxes"],
+    itemInstance: {
+      getCheckedState: ({ item }) => {
+        const check = checks.current[Number(item.getId())] ?? null;
+        return check === null ? CheckedState.Unchecked : CHECKED_STATES[check];
+      },
+      toggleCheckedState: ({ item }) => processor.toggle(Number(item.getId())),
+    },
+  };
+}
+
 function isOpenable(node: DiffNode): boolean {
   return node.kind === "folder" && node.hasChildren;
 }
@@ -154,5 +202,6 @@ function loadingNode(name: string): DiffNode {
     destination: null,
     changes: { add: 0, delete: 0, update: 0, skip: 0 },
     hasChildren: false,
+    check: null,
   };
 }

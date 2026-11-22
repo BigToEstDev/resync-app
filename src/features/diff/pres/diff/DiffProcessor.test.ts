@@ -1,17 +1,20 @@
 import { describe, expect, it } from "vitest";
 
+import { MemorySyncActivity } from "@/core/activity/SyncActivity";
 import type { ErrorLog } from "@/core/log/ErrorLog";
 
 import { MemoryDiffViewStore } from "../../data/MemoryDiffViewStore";
 import { DiffFailure } from "../../domain/DiffFailure";
-import type { DiffNode, DiffReady } from "../../domain/DiffNode";
+import type { CheckState, DiffNode, DiffReady, Toggled } from "../../domain/DiffNode";
 import type { DiffRepository } from "../../domain/DiffRepository";
 import type { DiffViewStore } from "../../domain/DiffViewStore";
+import type { SyncProgress, SyncReport } from "../../domain/SyncReport";
+import type { SyncRepository } from "../../domain/SyncRepository";
 import { DiffProcessor } from "./DiffProcessor";
 
 const PROFILE = "p1";
 
-function node(id: number, name: string): DiffNode {
+function node(id: number, name: string, check: CheckState | null = "included"): DiffNode {
   return {
     id,
     name,
@@ -21,8 +24,11 @@ function node(id: number, name: string): DiffNode {
     destination: null,
     changes: { add: 1, delete: 0, update: 0, skip: 0 },
     hasChildren: true,
+    check,
   };
 }
+
+const TOTALS = { items: 3, bytes: 30 };
 
 /** A build waits for `finish` / `fail`; the progress is sent by `progress`. Keeps the finished diff. */
 class FakeRepository implements DiffRepository {
@@ -30,6 +36,10 @@ class FakeRepository implements DiffRepository {
   cancelled: string[] = [];
   childrenAsked: { nodeId: number; withUnchanged: boolean }[] = [];
   childrenFailure: DiffFailure | null = null;
+  /** What `children` gives, by folder; a folder not here has one child `a` (1). */
+  tree = new Map<number, DiffNode[]>();
+  toggles: { run: number; nodeId: number }[] = [];
+  toggled: Toggled = { nodes: [], totals: TOTALS };
   private nextRun = 1;
   private onProgress: (scanned: number) => void = () => {};
   private settle: { resolve: (ready: DiffReady) => void; reject: (e: unknown) => void } | null =
@@ -47,7 +57,12 @@ class FakeRepository implements DiffRepository {
   children = async (_id: string, nodeId: number, withUnchanged: boolean) => {
     this.childrenAsked.push({ nodeId, withUnchanged });
     if (this.childrenFailure) throw this.childrenFailure;
-    return [node(1, "a")];
+    return this.tree.get(nodeId) ?? [node(1, "a")];
+  };
+
+  toggle = async (_id: string, run: number, nodeId: number) => {
+    this.toggles.push({ run, nodeId });
+    return this.toggled;
   };
 
   cancel = async (id: string) => {
@@ -60,8 +75,41 @@ class FakeRepository implements DiffRepository {
   }
 
   finish(root = node(0, "")) {
-    this.kept = { root, run: this.nextRun++ };
+    this.kept = { root, totals: TOTALS, run: this.nextRun++ };
     this.settle?.resolve(this.kept);
+  }
+
+  fail(error: unknown) {
+    this.settle?.reject(error);
+  }
+}
+
+/** A sync waits for `finish` / `fail`; the progress is sent by `progress`. */
+class FakeSyncs implements SyncRepository {
+  cancelled: string[] = [];
+  runs: number[] = [];
+  private onProgress: (progress: SyncProgress) => void = () => {};
+  private settle: { resolve: (report: SyncReport) => void; reject: (e: unknown) => void } | null =
+    null;
+
+  run = (_id: string, run: number, onProgress: (progress: SyncProgress) => void) => {
+    this.runs.push(run);
+    this.onProgress = onProgress;
+    return new Promise<SyncReport>((resolve, reject) => {
+      this.settle = { resolve, reject };
+    });
+  };
+
+  cancel = async (id: string) => {
+    this.cancelled.push(id);
+  };
+
+  progress(progress: SyncProgress) {
+    this.onProgress(progress);
+  }
+
+  finish(report: SyncReport) {
+    this.settle?.resolve(report);
   }
 
   fail(error: unknown) {
@@ -82,10 +130,12 @@ async function started(
   views: DiffViewStore = new MemoryDiffViewStore(),
   log = new RecordingLog(),
 ) {
-  const processor = new DiffProcessor(PROFILE, repository, views, log);
+  const syncs = new FakeSyncs();
+  const activity = new MemorySyncActivity();
+  const processor = new DiffProcessor(PROFILE, repository, syncs, views, activity, log);
   processor.container.attach();
   await processor.load();
-  return { processor, repository, views, log };
+  return { processor, repository, syncs, activity, views, log };
 }
 
 async function built(processor: DiffProcessor, repository: FakeRepository) {
@@ -144,7 +194,9 @@ describe("DiffProcessor", () => {
     const processor = new DiffProcessor(
       PROFILE,
       repository,
+      new FakeSyncs(),
       new MemoryDiffViewStore(),
+      new MemorySyncActivity(),
       new RecordingLog(),
     );
     processor.container.attach();
@@ -262,5 +314,117 @@ describe("DiffProcessor", () => {
 
     expect(await processor.children(0)).toEqual([]);
     expect(log.logged).toEqual([]);
+  });
+
+  it("a toggle takes the core's checkboxes, the nodes inside take the node's", async () => {
+    const { processor, repository } = await started();
+    await built(processor, repository);
+    repository.tree.set(0, [node(1, "docs")]);
+    repository.tree.set(1, [node(2, "a.txt"), node(3, "same.txt", null)]);
+    await processor.children(0);
+    await processor.children(1);
+    repository.toggled = {
+      nodes: [
+        { id: 1, check: "excluded" },
+        { id: 0, check: "partial" },
+      ],
+      totals: { items: 1, bytes: 10 },
+    };
+
+    await processor.toggle(1);
+
+    expect(repository.toggles).toEqual([{ run: 1, nodeId: 1 }]);
+    expect(processor.container.state.checks).toEqual({
+      0: "partial",
+      1: "excluded",
+      2: "excluded",
+      3: null,
+    });
+    expect(processor.container.state.status).toMatchObject({ totals: { items: 1, bytes: 10 } });
+  });
+
+  it("syncs with progress, then forgets the diff and keeps how it ended", async () => {
+    const { processor, repository, syncs, activity } = await started();
+    await built(processor, repository);
+
+    const syncing = processor.sync();
+    expect(activity.profileId).toBe(PROFILE);
+    expect(processor.container.state.status).toMatchObject({ type: "syncing", run: 1 });
+    const progress = { itemsDone: 1, itemsTotal: 3, bytesDone: 10, bytesTotal: 30 };
+    syncs.progress(progress);
+    expect(processor.container.state.status).toMatchObject({ progress });
+    const report: SyncReport = { done: 3, failures: [], cancelled: false };
+    syncs.finish(report);
+    await syncing;
+
+    expect(syncs.runs).toEqual([1]);
+    expect(activity.profileId).toBeNull();
+    expect(processor.container.state).toMatchObject({
+      status: { type: "idle" },
+      lastSync: report,
+      dialog: null,
+    });
+    expect(processor.treeView(1)).toEqual({ expanded: [], scrollTop: 0 });
+  });
+
+  it("shows the failures of a sync at once", async () => {
+    const { processor, repository, syncs } = await started();
+    await built(processor, repository);
+
+    const syncing = processor.sync();
+    const failures = [{ path: "a.txt", type: "changed" as const }];
+    syncs.finish({ done: 2, failures, cancelled: false });
+    await syncing;
+
+    expect(processor.container.state.dialog).toEqual({ type: "failures", failures });
+    processor.closeDialog();
+    processor.showFailures();
+    expect(processor.container.state.dialog).toEqual({ type: "failures", failures });
+  });
+
+  it("the folders changed since the diff: asks to show the differences again", async () => {
+    const { processor, repository, syncs, activity, log } = await started();
+    await built(processor, repository);
+
+    const syncing = processor.sync();
+    syncs.fail(new DiffFailure("diffOutdated"));
+    await syncing;
+
+    expect(processor.container.state).toMatchObject({
+      status: { type: "idle" },
+      dialog: { type: "outdated" },
+    });
+    expect(activity.profileId).toBeNull();
+    expect(log.logged).toEqual([]);
+  });
+
+  it("does not sync nothing, and keeps the diff while it syncs", async () => {
+    const repository = new FakeRepository();
+    const { processor, syncs } = await started(repository);
+    await built(processor, repository);
+    repository.toggled = { nodes: [{ id: 0, check: "excluded" }], totals: { items: 0, bytes: 0 } };
+    await processor.toggle(0);
+
+    expect(processor.canSync()).toBe(false);
+    await processor.sync();
+    expect(syncs.runs).toEqual([]);
+
+    repository.toggled = { nodes: [{ id: 0, check: "included" }], totals: TOTALS };
+    await processor.toggle(0);
+    void processor.sync();
+    await processor.reset();
+    await processor.build();
+    expect(processor.container.state.status).toMatchObject({ type: "syncing" });
+    expect(repository.cancelled).toEqual([]);
+  });
+
+  it("a cancel of the sync goes to the core", async () => {
+    const { processor, repository, syncs } = await started();
+    await built(processor, repository);
+
+    void processor.sync();
+    await processor.cancelSync();
+
+    expect(syncs.cancelled).toEqual([PROFILE]);
   });
 });

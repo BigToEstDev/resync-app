@@ -13,7 +13,7 @@ pub use build::build;
 pub use compare::{Comparer, DST_SHIFT, TIME_TOLERANCE, TimeSizeComparer};
 pub use error::DiffError;
 pub use node::{Action, ChangeCounts, DiffNode, FileMeta, NodeId, NodeKind, SkipReason};
-pub use tree::DiffTree;
+pub use tree::{DiffTree, Roots};
 
 #[cfg(test)]
 mod tests;

@@ -19,5 +19,7 @@
   "error_name_too_long": "Не больше {{max}} символов",
   "error_duplicate_name": "Профиль с таким названием уже есть",
   "error_limit_reached": "Не больше {{max}} профилей",
-  "error_not_found": "Этого профиля больше нет"
+  "error_not_found": "Этого профиля больше нет",
+
+  "locked_while_sync": "Недоступно во время синхронизации"
 }

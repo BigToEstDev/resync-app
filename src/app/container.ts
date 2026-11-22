@@ -1,3 +1,4 @@
+import { MemorySyncActivity, type SyncActivity } from "@/core/activity/SyncActivity";
 import type { FolderPicker } from "@/core/dialog/FolderPicker";
 import { TauriFolderPicker } from "@/core/dialog/TauriFolderPicker";
 import { ConsoleErrorLog, type ErrorLog } from "@/core/log/ErrorLog";
@@ -5,8 +6,10 @@ import { TauriWindowService } from "@/core/window/TauriWindowService";
 import type { WindowService } from "@/core/window/WindowService";
 import { TauriDiffRepository } from "@/features/diff/data/TauriDiffRepository";
 import { MemoryDiffViewStore } from "@/features/diff/data/MemoryDiffViewStore";
+import { TauriSyncRepository } from "@/features/diff/data/TauriSyncRepository";
 import type { DiffRepository } from "@/features/diff/domain/DiffRepository";
 import type { DiffViewStore } from "@/features/diff/domain/DiffViewStore";
+import type { SyncRepository } from "@/features/diff/domain/SyncRepository";
 import { TauriProfileRepository } from "@/features/profiles/data/TauriProfileRepository";
 import type { ProfileRepository } from "@/features/profiles/domain/ProfileRepository";
 import { TauriSettingsRepository } from "@/features/settings/data/TauriSettingsRepository";
@@ -29,6 +32,8 @@ export interface AppContainer {
   settings: SettingsRepository;
   diff: DiffRepository;
   diffViews: DiffViewStore;
+  sync: SyncRepository;
+  syncActivity: SyncActivity;
 }
 
 export function createAppContainer(): AppContainer {
@@ -41,5 +46,7 @@ export function createAppContainer(): AppContainer {
     settings: new TauriSettingsRepository(),
     diff: new TauriDiffRepository(),
     diffViews: new MemoryDiffViewStore(),
+    sync: new TauriSyncRepository(),
+    syncActivity: new MemorySyncActivity(),
   };
 }

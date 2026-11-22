@@ -27,6 +27,9 @@ export interface ChangeCounts {
   skip: number;
 }
 
+/** The checkbox of a node, of itself and all it holds: the core keeps what is excluded. */
+export type CheckState = "included" | "excluded" | "partial";
+
 export interface DiffNode {
   id: number;
   name: string;
@@ -36,11 +39,26 @@ export interface DiffNode {
   destination: FileMeta | null;
   changes: ChangeCounts;
   hasChildren: boolean;
+  /** `null` - nothing to sync in it: no checkbox. */
+  check: CheckState | null;
 }
 
-/** A ready diff: its root and its build - another build is another tree, with other node ids. */
+/** How much the included part of a diff syncs: the changed nodes and the bytes to copy. */
+export interface SyncTotals {
+  items: number;
+  bytes: number;
+}
+
+/** The checkboxes changed by a toggle: of the node and the folders above it, the node first. */
+export interface Toggled {
+  nodes: { id: number; check: CheckState | null }[];
+  totals: SyncTotals;
+}
+
+/** A ready diff: its root, how much it syncs and its build - another build is another tree, with other node ids. */
 export interface DiffReady {
   root: DiffNode;
+  totals: SyncTotals;
   run: number;
 }
 

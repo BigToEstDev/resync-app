@@ -5,7 +5,8 @@ use std::ffi::OsString;
 
 use super::scan::{ScanDir, ScanEntry, ScanKind};
 use super::{
-    Action, ChangeCounts, Comparer, DiffNode, DiffTree, FileMeta, NodeId, NodeKind, SkipReason,
+    Action, ChangeCounts, Comparer, DiffNode, DiffTree, FileMeta, NodeId, NodeKind, Roots,
+    SkipReason,
 };
 
 /// Builds the tree of a source and a destination - `None` if it does not exist yet.
@@ -13,6 +14,7 @@ pub(super) fn merge(
     source: ScanDir,
     destination: Option<ScanDir>,
     comparer: &dyn Comparer,
+    roots: Roots,
 ) -> DiffTree {
     let mut merger = Merger {
         comparer,
@@ -21,7 +23,7 @@ pub(super) fn merge(
     let root = merger.push(None, OsString::new(), &Shape::folder(Action::Unchanged));
     let changes = merger.merge_children(root, Some(source), destination);
     merger.nodes[root.index()].changes = changes;
-    DiffTree::new(merger.nodes)
+    DiffTree::new(merger.nodes, roots)
 }
 
 /// A node before it is in the tree, and what of its sides is still to be matched below it.

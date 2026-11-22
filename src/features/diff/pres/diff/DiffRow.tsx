@@ -1,8 +1,9 @@
-import type { ItemInstance } from "@headless-tree/core";
+import { CheckedState, type ItemInstance } from "@headless-tree/core";
 import { ChevronRight, File, Folder, FolderOpen, Link2, LoaderCircle } from "lucide-react";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
@@ -14,13 +15,25 @@ import { ChangeCountsView } from "./ChangeCountsView";
 const INDENT_PX = 16;
 
 /**
- * One row of the tree: the status column, the name with its level, the counts of a folder. The whole row
- * is tinted by the action; a skipped or unchanged node is not.
+ * One row of the tree: the status column - the checkbox «exclude» and the action, the name with its level, the
+ * counts of a folder. The whole row is tinted by the action while it is synced; a skipped, unchanged,
+ * excluded or partly excluded node is not. `checkable` - the checkbox can be clicked now.
  */
-export function DiffRow({ item, style }: { item: ItemInstance<DiffNode>; style: CSSProperties }) {
+export function DiffRow({
+  item,
+  style,
+  checkable,
+}: {
+  item: ItemInstance<DiffNode>;
+  style: CSSProperties;
+  checkable: boolean;
+}) {
   const node = item.getItemData();
+  const checked = item.getCheckedState();
   const look = actionLook(node.action);
   const folder = node.kind === "folder";
+  // A clear checkbox - the node is synced
+  const tinted = look.row && checked === CheckedState.Unchecked;
 
   return (
     <div
@@ -28,11 +41,11 @@ export function DiffRow({ item, style }: { item: ItemInstance<DiffNode>; style: 
       style={style}
       className={cn(
         "flex cursor-default items-center gap-2 rounded-md pr-2 text-sm outline-none select-none",
-        look.row,
-        !look.row && "hover:bg-muted",
+        tinted ? look.row : "hover:bg-muted",
         item.isFocused() && "ring-1 ring-ring/50 ring-inset",
       )}
     >
+      <CheckCell item={item} checked={checked} disabled={!checkable} />
       <StatusCell action={node.action} />
       <span
         className="flex min-w-0 flex-1 items-center gap-1.5"
@@ -53,6 +66,39 @@ export function DiffRow({ item, style }: { item: ItemInstance<DiffNode>; style: 
       </span>
       {folder && <ChangeCountsView counts={node.changes} />}
     </div>
+  );
+}
+
+/** Whether the node is synced: none for a node with nothing to sync. The row does not get the click. */
+function CheckCell({
+  item,
+  checked,
+  disabled,
+}: {
+  item: ItemInstance<DiffNode>;
+  checked: CheckedState;
+  disabled: boolean;
+}) {
+  const { t } = useTranslation("diff");
+  const node = item.getItemData();
+
+  return (
+    <span className="flex w-5 shrink-0 justify-center pl-1">
+      {node.check !== null && (
+        <Checkbox
+          aria-label={t("check_label", { name: node.name })}
+          checked={
+            checked === CheckedState.Indeterminate
+              ? "indeterminate"
+              : checked === CheckedState.Checked
+          }
+          disabled={disabled}
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+          onCheckedChange={() => void item.toggleCheckedState()}
+        />
+      )}
+    </span>
   );
 }
 

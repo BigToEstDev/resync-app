@@ -2,6 +2,7 @@ mod commands;
 mod diffs;
 mod error;
 mod logging;
+mod progress;
 mod state;
 
 use tauri::Manager;
@@ -24,6 +25,7 @@ pub fn run() {
             commands::diff::diff_build,
             commands::diff::diff_get,
             commands::diff::diff_children,
+            commands::diff::diff_toggle,
             commands::diff::diff_cancel,
             commands::profiles::profiles_list,
             commands::profiles::profile_create,
@@ -35,6 +37,8 @@ pub fn run() {
             commands::session::profiles_reorder,
             commands::settings::settings_get,
             commands::settings::settings_update,
+            commands::sync::sync_run,
+            commands::sync::sync_cancel,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

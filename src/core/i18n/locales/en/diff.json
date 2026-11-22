@@ -6,7 +6,7 @@
   "loading_item": "Loading…",
 
   "status_add": "Will be copied",
-  "status_delete": "Will be deleted",
+  "status_delete": "Will be moved to the trash",
   "status_update": "Will be replaced",
   "status_unchanged": "Unchanged",
   "skip_link": "A link: left as it is",
@@ -18,5 +18,24 @@
   "error_source_missing": "The source folder does not exist",
   "error_source_not_folder": "The source is not a folder",
   "error_destination_not_folder": "The destination is not a folder",
-  "error_folder_unreadable": "Could not read the folder {{path}}"
+  "error_folder_unreadable": "Could not read the folder {{path}}",
+
+  "sync": "Sync",
+  "syncing": "Syncing… {{done}} of {{total}}",
+  "sync_progress_label": "Sync progress",
+  "check_label": "Exclude {{name}}",
+
+  "sync_done": "Synced: {{count}}",
+  "sync_cancelled": "The sync was stopped. Done: {{count}}",
+  "sync_failed_count": "Failed: {{count}}",
+  "sync_failures_show": "Details",
+  "failures_title": "What was not synced",
+  "failures_description": "The rest is synced. These are left as they were.",
+  "failure_changed": "Changed after the differences were shown",
+  "outdated_title": "The folders have changed",
+  "outdated_description": "The folders changed after the differences were shown, so nothing was synced. Show the differences again.",
+
+  "error_diff_stale": "The differences are out of date. Show them again",
+  "error_sync_busy": "This profile is being synced",
+  "error_destination_unavailable": "Could not create the destination folder {{path}}"
 }

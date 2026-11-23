@@ -1,4 +1,4 @@
-import { FolderSync, Palette, type LucideIcon } from "lucide-react";
+import { FolderSync, Layers, Palette, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useAppContainer } from "@/app/AppContainerContext";
@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProcessor } from "@/core/mvi/useProcessor";
+import { PresetsSettingsSection } from "@/features/profiles/pres/settings/PresetsSettingsSection";
 import { cn } from "@/lib/utils";
 
 import { applySettings } from "../applySettings";
@@ -19,6 +20,7 @@ import { SyncSection } from "./SyncSection";
 const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
   appearance: Palette,
   sync: FolderSync,
+  presets: Layers,
 };
 
 /**
@@ -103,6 +105,8 @@ function SectionContent({
 
   // Read only: needs none of the saved settings
   if (state.section === "sync") return <SyncSection />;
+  // The presets are kept apart from the settings, with their own processor
+  if (state.section === "presets") return <PresetsSettingsSection />;
 
   if (state.status === "loading") {
     return (

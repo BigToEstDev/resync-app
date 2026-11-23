@@ -12,6 +12,14 @@ export class TauriPresetRepository implements PresetRepository {
     return call("preset_create", { name });
   }
 
+  rename(id: string, name: string): Promise<Preset> {
+    return call("preset_rename", { id, name });
+  }
+
+  delete(id: string): Promise<void> {
+    return call("preset_delete", { id });
+  }
+
   async getActive(): Promise<string | null> {
     const session = await call<{ activePreset: string | null }>("session_get");
     return session.activePreset;

@@ -30,6 +30,11 @@
   "error_preset_limit_reached": "Не больше {{max}} пресетов",
   "error_preset_not_found": "Этого пресета больше нет",
   "error_last_preset": "Единственный пресет удалить нельзя",
+  "preset_current": "Текущий",
+  "rename_preset": "Переименовать пресет",
+  "delete_preset": "Удалить пресет",
+  "delete_preset_title": "Удалить пресет «{{name}}»?",
+  "delete_preset_description": "Пресет и все его профили удаляются насовсем. Файлы в их папках не затрагиваются.",
 
   "locked_while_sync": "Недоступно во время синхронизации"
 }

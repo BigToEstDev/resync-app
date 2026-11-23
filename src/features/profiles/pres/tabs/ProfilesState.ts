@@ -1,5 +1,5 @@
 import type { Profile } from "../../domain/Profile";
-import type { ProfileFailureKind } from "../../domain/ProfileFailure";
+import type { DeleteDialogState } from "../shared/DeleteDialog";
 import type { NameDialogState } from "../shared/NameDialogState";
 
 /** The dialog of a new name for `profile`; `null` in the state while it is closed. */
@@ -7,11 +7,9 @@ export interface RenameDialogState extends NameDialogState {
   profile: Profile;
 }
 
-/** The confirmation of deleting a profile; `null` in the state while it is closed. */
-export interface DeleteDialogState {
+/** The confirmation of deleting `profile`; `null` in the state while it is closed. */
+export interface DeleteProfileState extends DeleteDialogState {
   profile: Profile;
-  deleting: boolean;
-  error: ProfileFailureKind | null;
 }
 
 export interface ProfilesState {
@@ -23,7 +21,7 @@ export interface ProfilesState {
   locked: boolean;
   create: NameDialogState | null;
   rename: RenameDialogState | null;
-  remove: DeleteDialogState | null;
+  remove: DeleteProfileState | null;
 }
 
 export const initialProfilesState: ProfilesState = {

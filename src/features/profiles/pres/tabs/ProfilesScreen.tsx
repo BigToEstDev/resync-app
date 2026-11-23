@@ -10,9 +10,9 @@ import { useProcessor } from "@/core/mvi/useProcessor";
 import { useHorizontalWheel } from "@/hooks/useHorizontalWheel";
 
 import { PROFILES_MAX, type Profile } from "../../domain/Profile";
+import { DeleteDialog } from "../shared/DeleteDialog";
 import { NameDialog } from "../shared/NameDialog";
 import { TabsLayout } from "../shared/TabsLayout";
-import { DeleteProfileDialog } from "./DeleteProfileDialog";
 import { ProfilesProcessor } from "./ProfilesProcessor";
 import type { ProfilesState } from "./ProfilesState";
 import { ProfileTab } from "./ProfileTab";
@@ -87,8 +87,11 @@ export function ProfilesScreen({
         onSubmit={() => void processor.submitRename()}
         onClose={() => processor.closeRename()}
       />
-      <DeleteProfileDialog
+      <DeleteDialog
         dialog={state.remove}
+        subject="profile"
+        title={t("delete_title", { name: state.remove?.profile.name ?? "" })}
+        description={t("delete_description")}
         onConfirm={() => void processor.confirmDelete()}
         onClose={() => processor.closeDelete()}
       />

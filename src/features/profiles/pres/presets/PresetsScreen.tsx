@@ -22,9 +22,9 @@ export function PresetsScreen({
   children: (presetId: string, switcher: ReactNode) => ReactNode;
 }) {
   const { t } = useTranslation(["profiles", "common"]);
-  const { presets, syncActivity, errorLog } = useAppContainer();
+  const { presets, presetChanges, syncActivity, errorLog } = useAppContainer();
   const [state, processor] = useProcessor(
-    () => new PresetsProcessor(presets, syncActivity, errorLog),
+    () => new PresetsProcessor(presets, presetChanges, syncActivity, errorLog),
   );
   const switcher = <PresetSwitcher state={state} processor={processor} />;
 

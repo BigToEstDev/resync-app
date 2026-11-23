@@ -3,45 +3,19 @@ import { describe, expect, it } from "vitest";
 import { MemorySyncActivity } from "@/core/activity/SyncActivity";
 import type { ErrorLog } from "@/core/log/ErrorLog";
 
-import { PRESETS_MAX, type Preset } from "../../domain/Preset";
-import { ProfileFailure } from "../../domain/ProfileFailure";
-import type { PresetRepository } from "../../domain/PresetRepository";
+import { PRESETS_MAX } from "../../domain/Preset";
+import { MemoryPresetChanges } from "../../domain/PresetChanges";
+import { FakePresetRepository as FakeRepository, preset } from "../../testing/FakePresetRepository";
 import { PresetsProcessor } from "./PresetsProcessor";
 
 const silentLog: ErrorLog = { unexpected: () => {} };
 
-function preset(id: string): Preset {
-  return { id, name: `Preset ${id}`, createdAt: "2026-11-20T00:00:00Z" };
-}
-
-/** The presets in memory, with the rules of the core that the UI relies on. */
-class FakeRepository implements PresetRepository {
-  active: string | null = null;
-  private nextId = 100;
-
-  constructor(public presets: Preset[] = [preset("default")]) {}
-
-  list = async () => [...this.presets];
-  getActive = async () => this.active;
-  setActive = async (id: string) => {
-    this.active = id;
-  };
-
-  create = async (name: string) => {
-    if (this.presets.some((p) => p.name.toLowerCase() === name.trim().toLowerCase())) {
-      throw new ProfileFailure("duplicateName");
-    }
-    const created = { ...preset(String(this.nextId++)), name: name.trim() };
-    this.presets.push(created);
-    return created;
-  };
-}
-
 async function started(
   repository: FakeRepository,
   activity = new MemorySyncActivity(),
+  changes = new MemoryPresetChanges(),
 ): Promise<PresetsProcessor> {
-  const processor = new PresetsProcessor(repository, activity, silentLog);
+  const processor = new PresetsProcessor(repository, changes, activity, silentLog);
   processor.container.attach();
   processor.start();
   await processor.load();
@@ -109,6 +83,32 @@ describe("PresetsProcessor", () => {
     expect(processor.canCreate()).toBe(false);
     processor.openCreate();
     expect(processor.container.state.create).toBeNull();
+  });
+
+  it("reads the presets anew when they are changed elsewhere", async () => {
+    const repository = new FakeRepository([preset("a"), preset("b")]);
+    const changes = new MemoryPresetChanges();
+    const processor = await started(repository, undefined, changes);
+    processor.select("b");
+
+    await repository.rename("a", "Home");
+    changes.notify();
+    await processor.refresh();
+
+    expect(processor.container.state.presets.map((p) => p.name)).toEqual(["Home", "Preset b"]);
+    expect(processor.container.state.activeId).toBe("b");
+  });
+
+  it("a deleted active preset gives its place to the first", async () => {
+    const repository = new FakeRepository([preset("a"), preset("b")]);
+    const processor = await started(repository);
+    processor.select("b");
+
+    await repository.delete("b");
+    await processor.refresh();
+
+    expect(processor.container.state.activeId).toBe("a");
+    expect(repository.active).toBe("a");
   });
 
   it("waits while a profile is synced: no switch, no new preset", async () => {

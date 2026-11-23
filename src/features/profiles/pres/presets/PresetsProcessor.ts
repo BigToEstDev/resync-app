@@ -4,36 +4,60 @@ import { ScreenContainer, type NoEffect, type Processor } from "@/core/mvi/Scree
 
 import { PRESETS_MAX } from "../../domain/Preset";
 import { failureKind } from "../../domain/ProfileFailure";
+import type { PresetChanges } from "../../domain/PresetChanges";
 import type { PresetRepository } from "../../domain/PresetRepository";
 import { initialPresetsState, type PresetsState } from "./PresetsState";
 
 /**
  * The presets: loading them, switching to one and creating one - not while a profile is synced
- * (`SyncActivity`). The tabs of the active preset are `ProfilesProcessor`'s.
+ * (`SyncActivity`). Changed elsewhere (`PresetChanges`, the settings) - read anew. The tabs of the
+ * active preset are `ProfilesProcessor`'s.
  */
 export class PresetsProcessor implements Processor<PresetsState, NoEffect> {
   readonly container = new ScreenContainer<PresetsState, NoEffect>(initialPresetsState);
 
-  private unsubscribe: (() => void) | null = null;
+  private unsubscribe: (() => void)[] = [];
 
   constructor(
     private readonly repository: PresetRepository,
+    private readonly changes: PresetChanges,
     private readonly activity: SyncActivity,
     private readonly errorLog: ErrorLog,
   ) {}
 
   start(): void {
-    this.unsubscribe?.();
+    this.stop();
     const lock = (profileId: string | null) =>
       this.container.reduce((s) => ({ ...s, locked: profileId !== null }));
     lock(this.activity.profileId);
-    this.unsubscribe = this.activity.subscribe(lock);
+    this.unsubscribe = [
+      this.activity.subscribe(lock),
+      this.changes.subscribe(() => void this.refresh()),
+    ];
     void this.load();
   }
 
   stop(): void {
-    this.unsubscribe?.();
-    this.unsubscribe = null;
+    this.unsubscribe.forEach((unsubscribe) => unsubscribe());
+    this.unsubscribe = [];
+  }
+
+  /**
+   * Reads the presets anew with no loading look: the active one stays if it is still there, otherwise
+   * the first one becomes active. Not read - the presets stay as they are, the cause is logged.
+   */
+  refresh(): Promise<void> {
+    return this.container.launch(async (scope) => {
+      try {
+        const presets = await this.repository.list();
+        const before = this.container.state.activeId;
+        const activeId = presets.some((p) => p.id === before) ? before : (presets[0]?.id ?? null);
+        scope.reduce((s) => ({ ...s, status: "ready", presets, activeId }));
+        if (activeId !== null && activeId !== before) this.rememberActive(activeId);
+      } catch (error) {
+        this.errorLog.unexpected("presets.refresh", error);
+      }
+    });
   }
 
   load(): Promise<void> {

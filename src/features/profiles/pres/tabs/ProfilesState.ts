@@ -1,18 +1,15 @@
 import type { Profile } from "../../domain/Profile";
-import type { ProfileFailureKind } from "../../domain/ProfileFailure";
+import type { DeleteDialogState } from "../shared/DeleteDialog";
+import type { NameDialogState } from "../shared/NameDialogState";
 
-/** The dialog of a new profile; `null` in the state while it is closed. */
-export interface CreateDialogState {
-  name: string;
-  submitting: boolean;
-  error: ProfileFailureKind | null;
+/** The dialog of a new name for `profile`; `null` in the state while it is closed. */
+export interface RenameDialogState extends NameDialogState {
+  profile: Profile;
 }
 
-/** The confirmation of deleting a profile; `null` in the state while it is closed. */
-export interface DeleteDialogState {
+/** The confirmation of deleting `profile`; `null` in the state while it is closed. */
+export interface DeleteProfileState extends DeleteDialogState {
   profile: Profile;
-  deleting: boolean;
-  error: ProfileFailureKind | null;
 }
 
 export interface ProfilesState {
@@ -20,10 +17,11 @@ export interface ProfilesState {
   /** In the order of the tabs. */
   profiles: Profile[];
   activeId: string | null;
-  /** A profile is being synced: the tabs do not switch, no profile is created or deleted. */
+  /** A profile is being synced: the tabs do not switch, no profile is created, renamed or deleted. */
   locked: boolean;
-  create: CreateDialogState | null;
-  remove: DeleteDialogState | null;
+  create: NameDialogState | null;
+  rename: RenameDialogState | null;
+  remove: DeleteProfileState | null;
 }
 
 export const initialProfilesState: ProfilesState = {
@@ -32,5 +30,6 @@ export const initialProfilesState: ProfilesState = {
   activeId: null,
   locked: false,
   create: null,
+  rename: null,
   remove: null,
 };

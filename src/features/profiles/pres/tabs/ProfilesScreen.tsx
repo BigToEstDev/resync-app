@@ -3,7 +3,6 @@ import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useAppContainer } from "@/app/AppContainerContext";
-import { Section } from "@/components/shell/Section";
 import { ShellIconButton } from "@/components/shell/ShellIconButton";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -11,51 +10,92 @@ import { useProcessor } from "@/core/mvi/useProcessor";
 import { useHorizontalWheel } from "@/hooks/useHorizontalWheel";
 
 import { PROFILES_MAX, type Profile } from "../../domain/Profile";
-import { CreateProfileDialog } from "./CreateProfileDialog";
-import { DeleteProfileDialog } from "./DeleteProfileDialog";
+import { DeleteDialog } from "../shared/DeleteDialog";
+import { NameDialog } from "../shared/NameDialog";
+import { TabsLayout } from "../shared/TabsLayout";
 import { ProfilesProcessor } from "./ProfilesProcessor";
 import type { ProfilesState } from "./ProfilesState";
 import { ProfileTab } from "./ProfileTab";
+import { ProfileTitle } from "./ProfileTitle";
 import { TabsDnd } from "./TabsDnd";
 
 /**
- * The tabs of the profiles (section 2) and, under them, what the active profile shows - `children`.
- * Shown always: no profile yet (none, or still loading) - `null`, and the sections under the tabs are
- * empty.
+ * The tabs of the profiles of the preset `presetId` (section 2), after its `presetSwitcher`, and, under
+ * them, what the active profile shows - `children`, with its `title`: the name and the pencil of renaming
+ * it, for the card. Shown always: no profile yet (none, or still loading) - `null`, and the sections under
+ * the tabs are empty. Made anew for every preset (`key`).
  */
-export function ProfilesScreen({ children }: { children: (profile: Profile | null) => ReactNode }) {
+export function ProfilesScreen({
+  presetId,
+  presetSwitcher,
+  children,
+}: {
+  presetId: string;
+  presetSwitcher: ReactNode;
+  children: (profile: Profile | null, title: ReactNode) => ReactNode;
+}) {
+  const { t } = useTranslation(["profiles", "common"]);
   const { profiles, syncActivity, errorLog } = useAppContainer();
   const [state, processor] = useProcessor(
-    () => new ProfilesProcessor(profiles, syncActivity, errorLog),
+    () => new ProfilesProcessor(presetId, profiles, syncActivity, errorLog),
   );
   const active = state.profiles.find((p) => p.id === state.activeId) ?? null;
+  const title = active && (
+    <ProfileTitle
+      name={active.name}
+      locked={state.locked}
+      onRename={() => processor.openRename(active)}
+    />
+  );
 
   return (
-    <div className="flex h-full flex-col gap-shell">
-      <Section className="flex h-9 shrink-0 items-center gap-1 rounded-(--radius-section-top) p-1">
-        <Tabs state={state} processor={processor} />
-        <NewProfileButton
-          canCreate={processor.canCreate()}
-          limitReached={state.profiles.length >= PROFILES_MAX}
-          locked={state.locked}
-          onClick={() => processor.openCreate()}
-        />
-      </Section>
+    <>
+      <TabsLayout
+        bar={
+          <>
+            {presetSwitcher}
+            <Tabs state={state} processor={processor} />
+            <NewProfileButton
+              canCreate={processor.canCreate()}
+              limitReached={state.profiles.length >= PROFILES_MAX}
+              locked={state.locked}
+              onClick={() => processor.openCreate()}
+            />
+          </>
+        }
+      >
+        {children(active, title)}
+      </TabsLayout>
 
-      <div className="min-h-0 flex-1">{children(active)}</div>
-
-      <CreateProfileDialog
+      <NameDialog
         dialog={state.create}
+        subject="profile"
+        title={t("new_profile")}
+        placeholder={t("name_placeholder")}
+        submitLabel={t("common:action_create")}
         onNameChange={(name) => processor.changeName(name)}
         onSubmit={() => void processor.submitCreate()}
         onClose={() => processor.closeCreate()}
       />
-      <DeleteProfileDialog
+      <NameDialog
+        dialog={state.rename}
+        subject="profile"
+        title={t("rename_profile")}
+        placeholder={t("name_placeholder")}
+        submitLabel={t("common:action_save")}
+        onNameChange={(name) => processor.changeRenameName(name)}
+        onSubmit={() => void processor.submitRename()}
+        onClose={() => processor.closeRename()}
+      />
+      <DeleteDialog
         dialog={state.remove}
+        subject="profile"
+        title={t("delete_title", { name: state.remove?.profile.name ?? "" })}
+        description={t("delete_description")}
         onConfirm={() => void processor.confirmDelete()}
         onClose={() => processor.closeDelete()}
       />
-    </div>
+    </>
   );
 }
 

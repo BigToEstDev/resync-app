@@ -19,6 +19,8 @@ pub enum CommandError {
         max: usize,
     },
     NotFound,
+    /// The only preset may not be deleted.
+    LastPreset,
     SamePath,
     NestedPath,
     /// The diff: a folder of the pair is not chosen, missing, not a folder or unreadable; the build was
@@ -62,6 +64,7 @@ impl From<ProfileError> for CommandError {
             ProfileError::DuplicateName => Self::DuplicateName,
             ProfileError::LimitReached { max } => Self::LimitReached { max },
             ProfileError::NotFound => Self::NotFound,
+            ProfileError::LastPreset => Self::LastPreset,
             ProfileError::SamePath => Self::SamePath,
             ProfileError::NestedPath => Self::NestedPath,
             ProfileError::Io(e) => Self::unexpected("profiles", e),

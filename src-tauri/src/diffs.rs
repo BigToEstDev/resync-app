@@ -257,6 +257,19 @@ impl Diffs {
         }
     }
 
+    /// `Busy` while any profile is synced: the presets stay as they are - none is switched, created or
+    /// deleted.
+    pub fn none_syncing(&self) -> Result<(), DiffsError> {
+        if self
+            .slots
+            .values()
+            .any(|slot| matches!(slot, Slot::Syncing { .. }))
+        {
+            return Err(DiffsError::Busy);
+        }
+        Ok(())
+    }
+
     /// `Busy` while the profile is synced: its folders and the profile itself stay as they are.
     pub fn not_syncing(&self, profile: ProfileId) -> Result<(), DiffsError> {
         match self.slots.get(&profile) {
@@ -441,8 +454,10 @@ mod tests {
         let profile = ProfileId::new();
         let run = ready(&mut diffs, profile);
 
+        assert!(diffs.none_syncing().is_ok());
         let job = diffs.begin_sync(profile, run).unwrap();
 
+        assert_eq!(diffs.none_syncing().unwrap_err(), DiffsError::Busy);
         assert_eq!(diffs.start(profile).unwrap_err(), DiffsError::Busy);
         assert_eq!(
             diffs.toggle(profile, run, NodeId::ROOT).unwrap_err(),

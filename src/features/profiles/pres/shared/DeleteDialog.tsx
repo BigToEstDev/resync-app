@@ -12,21 +12,33 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 
-import { failureText } from "./failureText";
-import type { DeleteDialogState } from "./ProfilesState";
+import type { ProfileFailureKind } from "../../domain/ProfileFailure";
+import { failureText, type FailureSubject } from "./failureText";
+
+/** The confirmation of deleting a profile or a preset; `null` in a state while it is closed. */
+export interface DeleteDialogState {
+  deleting: boolean;
+  error: ProfileFailureKind | null;
+}
 
 /**
- * The confirmation of deleting a profile. Open while `dialog` is not null.
+ * The confirmation of deleting a profile or a preset (`subject`). Open while `dialog` is not null.
  *
  * The delete is a plain button, not `AlertDialogAction`: that one closes the dialog at once, and this one
- * stays open with its spinner until the profile is gone - or shows why it is not.
+ * stays open with its spinner until it is gone - or shows why it is not.
  */
-export function DeleteProfileDialog({
+export function DeleteDialog({
   dialog,
+  subject,
+  title,
+  description,
   onConfirm,
   onClose,
 }: {
   dialog: DeleteDialogState | null;
+  subject: FailureSubject;
+  title: string;
+  description: string;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -37,13 +49,11 @@ export function DeleteProfileDialog({
     <AlertDialog open={dialog !== null} onOpenChange={(open) => !open && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>
-            {t("delete_title", { name: dialog?.profile.name ?? "" })}
-          </AlertDialogTitle>
-          <AlertDialogDescription>{t("delete_description")}</AlertDialogDescription>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         {dialog?.error && (
-          <p className="text-sm text-destructive">{failureText(t, dialog.error)}</p>
+          <p className="text-sm text-destructive">{failureText(t, dialog.error, subject)}</p>
         )}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={deleting}>{t("common:action_cancel")}</AlertDialogCancel>

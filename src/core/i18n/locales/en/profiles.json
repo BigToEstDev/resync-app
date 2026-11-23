@@ -9,8 +9,9 @@
   "dnd_end": "The tab «{{name}}» is moved",
   "dnd_cancel": "Moving the tab «{{name}}» is cancelled",
 
-  "create_name_label": "Name",
-  "create_name_placeholder": "Documents backup",
+  "name_label": "Name",
+  "name_placeholder": "Documents backup",
+  "rename_profile": "Rename the profile",
 
   "delete_title": "Delete the profile «{{name}}»?",
   "delete_description": "The profile and its settings are deleted for good. The files in its folders stay as they are.",
@@ -20,6 +21,20 @@
   "error_duplicate_name": "A profile with this name already exists",
   "error_limit_reached": "No more than {{max}} profiles",
   "error_not_found": "This profile no longer exists",
+
+  "new_preset": "New preset",
+  "presets_load_failed": "Could not load the presets",
+  "preset_switch": "Preset «{{name}}», switch the preset",
+  "preset_name_placeholder": "Work",
+  "error_duplicate_preset_name": "A preset with this name already exists",
+  "error_preset_limit_reached": "No more than {{max}} presets",
+  "error_preset_not_found": "This preset no longer exists",
+  "error_last_preset": "The only preset cannot be deleted",
+  "preset_current": "Current",
+  "rename_preset": "Rename the preset",
+  "delete_preset": "Delete the preset",
+  "delete_preset_title": "Delete the preset «{{name}}»?",
+  "delete_preset_description": "The preset and all its profiles are deleted for good. The files in their folders stay as they are.",
 
   "locked_while_sync": "Not available while syncing"
 }

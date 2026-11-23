@@ -33,8 +33,8 @@ pub async fn sync_run(
     run: RunId,
 ) -> Result<SyncReport, CommandError> {
     let id = ProfileId::parse(&id).ok_or(CommandError::NotFound)?;
-    let profiles = state.profiles.clone();
-    let pair = blocking(move || Ok(lock(&profiles).get(id)?.sync)).await?;
+    let presets = state.presets.clone();
+    let pair = blocking(move || Ok(lock(&presets).profiles().get(id)?.sync)).await?;
 
     let job = lock(&state.diffs).begin_sync(id, run)?;
     let roots = job.tree.roots();

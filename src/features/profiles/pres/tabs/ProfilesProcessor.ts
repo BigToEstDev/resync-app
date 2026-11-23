@@ -8,8 +8,8 @@ import type { ProfileRepository } from "../../domain/ProfileRepository";
 import { initialProfilesState, type ProfilesState } from "./ProfilesState";
 
 /**
- * The tabs of the profiles: loading them, switching, creating and deleting one - not while a profile is
- * synced (`SyncActivity`).
+ * The tabs of the profiles of one preset: loading them, switching, creating, renaming and deleting one -
+ * not while a profile is synced (`SyncActivity`). Made anew for every preset.
  */
 export class ProfilesProcessor implements Processor<ProfilesState, NoEffect> {
   readonly container = new ScreenContainer<ProfilesState, NoEffect>(initialProfilesState);
@@ -17,6 +17,7 @@ export class ProfilesProcessor implements Processor<ProfilesState, NoEffect> {
   private unsubscribe: (() => void) | null = null;
 
   constructor(
+    private readonly presetId: string,
     private readonly repository: ProfileRepository,
     private readonly activity: SyncActivity,
     private readonly errorLog: ErrorLog,
@@ -41,8 +42,8 @@ export class ProfilesProcessor implements Processor<ProfilesState, NoEffect> {
     return this.container.launch(async (scope) => {
       try {
         const [profiles, saved] = await Promise.all([
-          this.repository.list(),
-          this.repository.getActive(),
+          this.repository.list(this.presetId),
+          this.repository.getActive(this.presetId),
         ]);
         const activeId = profiles.some((p) => p.id === saved) ? saved : (profiles[0]?.id ?? null);
         scope.reduce((s) => ({ ...s, status: "ready", profiles, activeId }));
@@ -109,7 +110,7 @@ export class ProfilesProcessor implements Processor<ProfilesState, NoEffect> {
     this.container.reduce((s) => ({ ...s, create: { ...dialog, submitting: true, error: null } }));
     return this.container.launch(async (scope) => {
       try {
-        const profile = await this.repository.create(dialog.name);
+        const profile = await this.repository.create(this.presetId, dialog.name);
         scope.reduce((s) => ({
           ...s,
           profiles: [...s.profiles, profile],
@@ -123,6 +124,59 @@ export class ProfilesProcessor implements Processor<ProfilesState, NoEffect> {
         scope.reduce((s) => ({
           ...s,
           create: s.create && { ...s.create, submitting: false, error: kind },
+        }));
+      }
+    });
+  }
+
+  openRename(profile: Profile): void {
+    if (this.container.state.locked) return;
+    this.container.reduce((s) => ({
+      ...s,
+      rename: { profile, name: profile.name, submitting: false, error: null },
+    }));
+  }
+
+  changeRenameName(name: string): void {
+    this.container.reduce((s) =>
+      s.rename ? { ...s, rename: { ...s.rename, name, error: null } } : s,
+    );
+  }
+
+  closeRename(): void {
+    if (this.container.state.rename?.submitting) return;
+    this.container.reduce((s) => ({ ...s, rename: null }));
+  }
+
+  /** The same name - nothing to save, the dialog just closes. */
+  submitRename(): Promise<void> {
+    const dialog = this.container.state.rename;
+    if (!dialog || dialog.submitting) return Promise.resolve();
+    const name = dialog.name.trim();
+    if (name === "") {
+      this.container.reduce((s) => ({ ...s, rename: { ...dialog, error: "emptyName" } }));
+      return Promise.resolve();
+    }
+    if (name === dialog.profile.name) {
+      this.container.reduce((s) => ({ ...s, rename: null }));
+      return Promise.resolve();
+    }
+
+    this.container.reduce((s) => ({ ...s, rename: { ...dialog, submitting: true, error: null } }));
+    return this.container.launch(async (scope) => {
+      try {
+        const renamed = await this.repository.rename(dialog.profile.id, name);
+        scope.reduce((s) => ({
+          ...s,
+          profiles: s.profiles.map((p) => (p.id === renamed.id ? renamed : p)),
+          rename: null,
+        }));
+      } catch (error) {
+        const kind = failureKind(error);
+        if (kind === "unexpected") this.errorLog.unexpected("profiles.rename", error);
+        scope.reduce((s) => ({
+          ...s,
+          rename: s.rename && { ...s.rename, submitting: false, error: kind },
         }));
       }
     });
@@ -184,7 +238,10 @@ export class ProfilesProcessor implements Processor<ProfilesState, NoEffect> {
     this.container.reduce((s) => ({ ...s, profiles: after }));
     return this.container.launch(async (scope) => {
       try {
-        await this.repository.reorder(after.map((p) => p.id));
+        await this.repository.reorder(
+          this.presetId,
+          after.map((p) => p.id),
+        );
       } catch (error) {
         this.errorLog.unexpected("profiles.reorder", error);
         // Only if nothing has changed the tabs since - a later move or a new profile wins
@@ -196,7 +253,7 @@ export class ProfilesProcessor implements Processor<ProfilesState, NoEffect> {
   // Losing the active tab is not worth bothering the user: logged, not shown
   private rememberActive(id: string | null): void {
     this.repository
-      .setActive(id)
+      .setActive(this.presetId, id)
       .catch((error: unknown) => this.errorLog.unexpected("profiles.setActive", error));
   }
 }

@@ -2,19 +2,21 @@ use std::io;
 
 use thiserror::Error;
 
-/// Why an operation on profiles failed. The first ones are the user's to fix, `Io` is not.
+/// Why an operation on profiles or presets failed. The first ones are the user's to fix, `Io` is not.
 #[derive(Debug, Error)]
 pub enum ProfileError {
-    #[error("the name of a profile is empty")]
+    #[error("the name is empty")]
     EmptyName,
-    #[error("the name of a profile is longer than {max} characters")]
+    #[error("the name is longer than {max} characters")]
     NameTooLong { max: usize },
-    #[error("a profile with this name already exists")]
+    #[error("this name is already taken")]
     DuplicateName,
-    #[error("there can be no more than {max} profiles")]
+    #[error("there can be no more than {max}")]
     LimitReached { max: usize },
-    #[error("there is no such profile")]
+    #[error("there is no such profile or preset")]
     NotFound,
+    #[error("the last preset may not be deleted")]
+    LastPreset,
     #[error("the source and the destination are the same folder")]
     SamePath,
     #[error("one folder is inside the other")]

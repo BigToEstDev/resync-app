@@ -1,9 +1,7 @@
-use std::sync::{Arc, Mutex};
-
-use resync_core::profile::ProfileId;
-use resync_core::session::{FsSessionStore, Session};
+use resync_core::session::Session;
 use tauri::State;
 
+use super::profiles::parse_preset;
 use crate::error::CommandError;
 use crate::state::{AppState, blocking, lock};
 
@@ -13,45 +11,19 @@ pub async fn session_get(state: State<'_, AppState>) -> Result<Session, CommandE
     blocking(move || Ok(lock(&session).load())).await
 }
 
-/// Remembers the active tab; `None` when there are no tabs left.
+/// Remembers the active preset - the one switched to; `syncBusy` while a profile is synced.
 #[tauri::command]
-pub async fn session_set_active(
+pub async fn session_set_active_preset(
     state: State<'_, AppState>,
-    id: Option<String>,
+    id: String,
 ) -> Result<(), CommandError> {
-    let active_profile = id.as_deref().map(parse_id).transpose()?;
-    update(state.session.clone(), move |s| {
-        s.active_profile = active_profile
-    })
-    .await
-}
-
-/// Remembers the order of the tabs - the ids of every profile, as the user arranged them.
-#[tauri::command]
-pub async fn profiles_reorder(
-    state: State<'_, AppState>,
-    ids: Vec<String>,
-) -> Result<(), CommandError> {
-    let tab_order = ids
-        .iter()
-        .map(|id| parse_id(id))
-        .collect::<Result<Vec<_>, _>>()?;
-    update(state.session.clone(), move |s| s.tab_order = tab_order).await
-}
-
-fn parse_id(raw: &str) -> Result<ProfileId, CommandError> {
-    ProfileId::parse(raw).ok_or(CommandError::NotFound)
-}
-
-/// Changes one part of the session and keeps the rest - read, change and write under one lock.
-async fn update(
-    session: Arc<Mutex<FsSessionStore>>,
-    change: impl FnOnce(&mut Session) + Send + 'static,
-) -> Result<(), CommandError> {
+    let active_preset = Some(parse_preset(&id)?);
+    lock(&state.diffs).none_syncing()?;
+    let session = state.session.clone();
     blocking(move || {
         let store = lock(&session);
         let mut current = store.load();
-        change(&mut current);
+        current.active_preset = active_preset;
         store
             .save(&current)
             .map_err(|e| CommandError::unexpected("session", e))

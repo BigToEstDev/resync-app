@@ -33,8 +33,8 @@ pub async fn diff_build(
     id: String,
 ) -> Result<DiffReady, CommandError> {
     let id = ProfileId::parse(&id).ok_or(CommandError::NotFound)?;
-    let profiles = state.profiles.clone();
-    let pair = blocking(move || Ok(lock(&profiles).get(id)?.sync)).await?;
+    let presets = state.presets.clone();
+    let pair = blocking(move || Ok(lock(&presets).profiles().get(id)?.sync)).await?;
 
     let (run, cancel) = lock(&state.diffs).start(id)?;
     let diffs = state.diffs.clone();

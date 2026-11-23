@@ -22,12 +22,13 @@ pub fn arrange(profiles: Vec<Profile>, order: &[ProfileId]) -> Vec<Profile> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::profile::ProfileName;
+    use crate::profile::{PresetId, ProfileName};
 
     fn profiles(names: &[&str]) -> Vec<Profile> {
+        let preset = PresetId::new();
         names
             .iter()
-            .map(|n| Profile::new(ProfileName::parse(n).unwrap()))
+            .map(|n| Profile::new(preset, ProfileName::parse(n).unwrap()))
             .collect()
     }
 

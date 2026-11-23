@@ -1,33 +1,44 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use resync_core::profile::{FsProfileStore, Profiles};
+use resync_core::profile::{FsPresetStore, FsProfileStore, Presets, Profiles, migrate};
 use resync_core::session::FsSessionStore;
 use resync_core::settings::FsSettingsStore;
 
 use crate::diffs::Diffs;
 use crate::error::CommandError;
 
-/// What the commands share, in the app's data folder: `profiles/<id>.json`, `session.json` and
-/// `settings.json`; the diffs - in memory only.
+pub type AppPresets = Presets<FsPresetStore, FsProfileStore>;
+
+/// What the commands share, in the app's data folder: `presets/<id>.json`, `profiles/<id>.json`,
+/// `session.json` and `settings.json`; the diffs - in memory only.
 ///
-/// Each part is behind its own lock: the checks of creating a profile and its save happen as one step.
+/// Each part is behind its own lock: the checks of creating a preset or a profile and its save happen as
+/// one step. Two locks are taken in the order of the fields.
 pub struct AppState {
-    pub profiles: Arc<Mutex<Profiles<FsProfileStore>>>,
+    pub presets: Arc<Mutex<AppPresets>>,
     pub session: Arc<Mutex<FsSessionStore>>,
     pub settings: Arc<Mutex<FsSettingsStore>>,
     pub diffs: Arc<Mutex<Diffs>>,
 }
 
 impl AppState {
+    /// Brings the data of an older version to the current one first. A failure is logged and the app
+    /// starts anyway: what can be read is shown, the next start tries again.
     pub fn new(data_dir: &Path) -> Self {
+        let profiles_dir = data_dir.join("profiles");
+        let preset_store = FsPresetStore::new(data_dir.join("presets"));
+        let session = FsSessionStore::new(data_dir.join("session.json"));
+        if let Err(e) = migrate(&profiles_dir, &preset_store, &session) {
+            log::error!("the data could not be migrated: {e}");
+        }
+
         Self {
-            profiles: Arc::new(Mutex::new(Profiles::new(FsProfileStore::new(
-                data_dir.join("profiles"),
-            )))),
-            session: Arc::new(Mutex::new(FsSessionStore::new(
-                data_dir.join("session.json"),
+            presets: Arc::new(Mutex::new(Presets::new(
+                preset_store,
+                Profiles::new(FsProfileStore::new(profiles_dir)),
             ))),
+            session: Arc::new(Mutex::new(session)),
             settings: Arc::new(Mutex::new(FsSettingsStore::new(
                 data_dir.join("settings.json"),
             ))),

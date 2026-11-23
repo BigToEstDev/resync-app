@@ -22,5 +22,14 @@
   "error_limit_reached": "No more than {{max}} profiles",
   "error_not_found": "This profile no longer exists",
 
+  "new_preset": "New preset",
+  "presets_load_failed": "Could not load the presets",
+  "preset_switch": "Preset «{{name}}», switch the preset",
+  "preset_name_placeholder": "Work",
+  "error_duplicate_preset_name": "A preset with this name already exists",
+  "error_preset_limit_reached": "No more than {{max}} presets",
+  "error_preset_not_found": "This preset no longer exists",
+  "error_last_preset": "The only preset cannot be deleted",
+
   "locked_while_sync": "Not available while syncing"
 }

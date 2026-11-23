@@ -22,5 +22,14 @@
   "error_limit_reached": "Не больше {{max}} профилей",
   "error_not_found": "Этого профиля больше нет",
 
+  "new_preset": "Новый пресет",
+  "presets_load_failed": "Не удалось загрузить пресеты",
+  "preset_switch": "Пресет «{{name}}», сменить пресет",
+  "preset_name_placeholder": "Работа",
+  "error_duplicate_preset_name": "Пресет с таким названием уже есть",
+  "error_preset_limit_reached": "Не больше {{max}} пресетов",
+  "error_preset_not_found": "Этого пресета больше нет",
+  "error_last_preset": "Единственный пресет удалить нельзя",
+
   "locked_while_sync": "Недоступно во время синхронизации"
 }

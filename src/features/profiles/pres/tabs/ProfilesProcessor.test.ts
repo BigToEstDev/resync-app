@@ -10,8 +10,15 @@ import { ProfilesProcessor } from "./ProfilesProcessor";
 
 const silentLog: ErrorLog = { unexpected: () => {} };
 
+const PRESET = "preset";
+
 function profile(id: string): Profile {
-  return { id, name: `Profile ${id}`, createdAt: "2026-11-20T00:00:00Z" };
+  return { id, presetId: PRESET, name: `Profile ${id}`, createdAt: "2026-11-20T00:00:00Z" };
+}
+
+// The processor works in its own preset only
+function ownPreset(presetId: string): void {
+  if (presetId !== PRESET) throw new ProfileFailure("notFound");
 }
 
 /** The profiles in memory, with the rules of the core that the UI relies on. */
@@ -22,20 +29,29 @@ class FakeRepository implements ProfileRepository {
   order: string[] = [];
   private nextId = 100;
 
-  reorder = async (ids: string[]) => {
+  reorder = async (presetId: string, ids: string[]) => {
+    ownPreset(presetId);
     if (this.failReorder) throw new ProfileFailure("unexpected");
     this.order = ids;
   };
 
   constructor(public profiles: Profile[] = []) {}
 
-  list = async () => [...this.profiles];
-  getActive = async () => this.active;
-  setActive = async (id: string | null) => {
+  list = async (presetId: string) => {
+    ownPreset(presetId);
+    return [...this.profiles];
+  };
+  getActive = async (presetId: string) => {
+    ownPreset(presetId);
+    return this.active;
+  };
+  setActive = async (presetId: string, id: string | null) => {
+    ownPreset(presetId);
     this.active = id;
   };
 
-  create = async (name: string) => {
+  create = async (presetId: string, name: string) => {
+    ownPreset(presetId);
     if (this.profiles.some((p) => p.name.toLowerCase() === name.trim().toLowerCase())) {
       throw new ProfileFailure("duplicateName");
     }
@@ -66,7 +82,7 @@ async function started(
   repository: FakeRepository,
   activity = new MemorySyncActivity(),
 ): Promise<ProfilesProcessor> {
-  const processor = new ProfilesProcessor(repository, activity, silentLog);
+  const processor = new ProfilesProcessor(PRESET, repository, activity, silentLog);
   processor.container.attach();
   processor.start();
   await processor.load();
@@ -249,8 +265,8 @@ describe("ProfilesProcessor", () => {
 
   it("waits while a profile is synced: no switch, no new profile, no delete", async () => {
     const repository = new FakeRepository();
-    await repository.create("a");
-    await repository.create("b");
+    await repository.create(PRESET, "a");
+    await repository.create(PRESET, "b");
     const activity = new MemorySyncActivity();
     const processor = await started(repository, activity);
     const [first, second] = processor.container.state.profiles;

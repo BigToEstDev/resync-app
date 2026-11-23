@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 
-import { failureText } from "./failureText";
+import { failureText } from "../shared/failureText";
 import type { DeleteDialogState } from "./ProfilesState";
 
 /**

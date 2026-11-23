@@ -13,26 +13,30 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 import { PROFILE_NAME_MAX } from "../../domain/Profile";
-import { failureText } from "./failureText";
-import type { NameDialogState } from "./ProfilesState";
+import { failureText, type FailureSubject } from "./failureText";
+import type { NameDialogState } from "./NameDialogState";
 
 const NAME_INPUT_ID = "profile-name";
 const NAME_ERROR_ID = "profile-name-error";
 
 /**
- * The name of a profile - a new one or a new name of one. Open while `dialog` is not null; `title` and
- * `submitLabel` tell which.
+ * The name of a profile or a preset (`subject`) - a new one or a new name of one. Open while `dialog` is
+ * not null; `title`, `placeholder` and `submitLabel` tell which.
  */
-export function ProfileNameDialog({
+export function NameDialog({
   dialog,
+  subject,
   title,
+  placeholder,
   submitLabel,
   onNameChange,
   onSubmit,
   onClose,
 }: {
   dialog: NameDialogState | null;
+  subject: FailureSubject;
   title: string;
+  placeholder: string;
   submitLabel: string;
   onNameChange: (name: string) => void;
   onSubmit: () => void;
@@ -63,7 +67,7 @@ export function ProfileNameDialog({
               autoFocus
               autoComplete="off"
               maxLength={PROFILE_NAME_MAX}
-              placeholder={t("name_placeholder")}
+              placeholder={placeholder}
               value={dialog?.name ?? ""}
               disabled={submitting}
               aria-invalid={error !== null}
@@ -73,7 +77,7 @@ export function ProfileNameDialog({
             />
             {error && (
               <p id={NAME_ERROR_ID} className="text-sm text-destructive">
-                {failureText(t, error)}
+                {failureText(t, error, subject)}
               </p>
             )}
           </div>

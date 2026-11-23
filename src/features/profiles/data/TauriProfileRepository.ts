@@ -1,37 +1,19 @@
-import { invokeCommand, knownKind } from "@/core/tauri/invokeCommand";
-
 import type { Profile } from "../domain/Profile";
-import { ProfileFailure, type ProfileFailureKind } from "../domain/ProfileFailure";
 import type { ProfileRepository } from "../domain/ProfileRepository";
-
-const KNOWN_KINDS: readonly ProfileFailureKind[] = [
-  "emptyName",
-  "nameTooLong",
-  "duplicateName",
-  "limitReached",
-  "notFound",
-];
-
-function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-  return invokeCommand<T>(
-    command,
-    args,
-    (error) => new ProfileFailure(knownKind(error, KNOWN_KINDS), error),
-  );
-}
+import { profileCommand as call } from "./profileCommand";
 
 /** The profiles in the app's data folder, through the commands of `src-tauri/src/commands`. */
 export class TauriProfileRepository implements ProfileRepository {
-  list(): Promise<Profile[]> {
-    return call("profiles_list");
+  list(presetId: string): Promise<Profile[]> {
+    return call("profiles_list", { presetId });
   }
 
-  reorder(ids: string[]): Promise<void> {
-    return call("profiles_reorder", { ids });
+  reorder(presetId: string, ids: string[]): Promise<void> {
+    return call("profiles_reorder", { presetId, ids });
   }
 
-  create(name: string): Promise<Profile> {
-    return call("profile_create", { name });
+  create(presetId: string, name: string): Promise<Profile> {
+    return call("profile_create", { presetId, name });
   }
 
   rename(id: string, name: string): Promise<Profile> {
@@ -42,12 +24,12 @@ export class TauriProfileRepository implements ProfileRepository {
     return call("profile_delete", { id });
   }
 
-  async getActive(): Promise<string | null> {
-    const session = await call<{ activeProfile: string | null }>("session_get");
-    return session.activeProfile;
+  async getActive(presetId: string): Promise<string | null> {
+    const preset = await call<{ activeProfile: string | null }>("preset_get", { id: presetId });
+    return preset.activeProfile;
   }
 
-  setActive(id: string | null): Promise<void> {
-    return call("session_set_active", { id });
+  setActive(presetId: string, id: string | null): Promise<void> {
+    return call("profiles_set_active", { presetId, id });
   }
 }

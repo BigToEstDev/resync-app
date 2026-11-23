@@ -10,7 +10,9 @@ import { TauriSyncRepository } from "@/features/diff/data/TauriSyncRepository";
 import type { DiffRepository } from "@/features/diff/domain/DiffRepository";
 import type { DiffViewStore } from "@/features/diff/domain/DiffViewStore";
 import type { SyncRepository } from "@/features/diff/domain/SyncRepository";
+import { TauriPresetRepository } from "@/features/profiles/data/TauriPresetRepository";
 import { TauriProfileRepository } from "@/features/profiles/data/TauriProfileRepository";
+import type { PresetRepository } from "@/features/profiles/domain/PresetRepository";
 import type { ProfileRepository } from "@/features/profiles/domain/ProfileRepository";
 import { TauriSettingsRepository } from "@/features/settings/data/TauriSettingsRepository";
 import type { SettingsRepository } from "@/features/settings/domain/SettingsRepository";
@@ -27,6 +29,7 @@ export interface AppContainer {
   errorLog: ErrorLog;
   window: WindowService;
   folderPicker: FolderPicker;
+  presets: PresetRepository;
   profiles: ProfileRepository;
   syncCard: SyncCardRepository;
   settings: SettingsRepository;
@@ -41,6 +44,7 @@ export function createAppContainer(): AppContainer {
     errorLog: new ConsoleErrorLog(),
     window: new TauriWindowService(),
     folderPicker: new TauriFolderPicker(),
+    presets: new TauriPresetRepository(),
     profiles: new TauriProfileRepository(),
     syncCard: new TauriSyncCardRepository(),
     settings: new TauriSettingsRepository(),

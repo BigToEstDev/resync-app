@@ -1,12 +1,6 @@
 import type { Profile } from "../../domain/Profile";
 import type { ProfileFailureKind } from "../../domain/ProfileFailure";
-
-/** A dialog asking for the name of a profile; `null` in the state while it is closed. */
-export interface NameDialogState {
-  name: string;
-  submitting: boolean;
-  error: ProfileFailureKind | null;
-}
+import type { NameDialogState } from "../shared/NameDialogState";
 
 /** The dialog of a new name for `profile`; `null` in the state while it is closed. */
 export interface RenameDialogState extends NameDialogState {

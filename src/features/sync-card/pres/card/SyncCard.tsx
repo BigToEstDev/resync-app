@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ArrowDown, ArrowDownUp, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -21,17 +22,25 @@ const BUSY_LOOK_DELAY_MS = 300;
  * The card of a profile (section 3): the source and the destination one over the other, the direction in
  * the middle between them, the swap on the right. Made anew for every profile (`key`).
  *
- * `onPairChanged` - the folders or the direction were saved changed; `disabled` - they may not change now.
+ * `title` - over the folders, the card does not know what (the name of the profile); `onPairChanged` -
+ * the folders or the direction were saved changed; `disabled` - they may not change now.
  */
-export function SyncCard({
-  profileId,
-  disabled = false,
-  onPairChanged,
-}: {
+export function SyncCard({ title, ...props }: { title?: ReactNode } & CardBodyProps) {
+  return (
+    <div className="grid gap-3">
+      {title}
+      <CardBody {...props} />
+    </div>
+  );
+}
+
+interface CardBodyProps {
   profileId: string;
   disabled?: boolean;
   onPairChanged?: () => void;
-}) {
+}
+
+function CardBody({ profileId, disabled = false, onPairChanged }: CardBodyProps) {
   const { t } = useTranslation(["card", "common"]);
   const { syncCard, folderPicker, errorLog } = useAppContainer();
   const [state, processor] = useProcessor(

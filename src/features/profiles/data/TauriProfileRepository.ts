@@ -34,6 +34,10 @@ export class TauriProfileRepository implements ProfileRepository {
     return call("profile_create", { name });
   }
 
+  rename(id: string, name: string): Promise<Profile> {
+    return call("profile_rename", { id, name });
+  }
+
   delete(id: string): Promise<void> {
     return call("profile_delete", { id });
   }

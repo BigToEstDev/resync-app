@@ -40,6 +40,21 @@ impl<S: ProfileStore> Profiles<S> {
         self.store.load(id)
     }
 
+    /// Gives a profile a new name, unique as at `create`; the profile itself does not count, so only
+    /// the case may change ("docs" to "Docs").
+    pub fn rename(&self, id: ProfileId, raw_name: &str) -> Result<Profile, ProfileError> {
+        let name = ProfileName::parse(raw_name)?;
+        let existing = self.store.load_all()?;
+        if existing.iter().any(|p| p.id != id && p.name.same_as(&name)) {
+            return Err(ProfileError::DuplicateName);
+        }
+
+        let mut profile = self.store.load(id)?;
+        profile.name = name;
+        self.store.save(&profile)?;
+        Ok(profile)
+    }
+
     /// Replaces the folders and the direction of a profile; a pair that may not be synced is not saved.
     pub fn update_sync(&self, id: ProfileId, sync: SyncPair) -> Result<Profile, ProfileError> {
         sync.validate()?;
@@ -140,6 +155,59 @@ mod tests {
         let profiles = profiles();
         assert!(matches!(profiles.create(""), Err(ProfileError::EmptyName)));
         assert!(profiles.list().unwrap().is_empty());
+    }
+
+    #[test]
+    fn renames_a_profile() {
+        let profiles = profiles();
+        let docs = profiles.create("Docs").unwrap();
+
+        let renamed = profiles.rename(docs.id, " Papers ").unwrap();
+
+        assert_eq!(renamed.name.as_str(), "Papers");
+        assert_eq!(profiles.get(docs.id).unwrap().name.as_str(), "Papers");
+        assert_eq!(profiles.list().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_rename_may_change_only_the_case() {
+        let profiles = profiles();
+        let docs = profiles.create("docs").unwrap();
+        assert_eq!(
+            profiles.rename(docs.id, "Docs").unwrap().name.as_str(),
+            "Docs"
+        );
+    }
+
+    #[test]
+    fn a_rename_to_the_name_of_another_profile_is_refused() {
+        let profiles = profiles();
+        profiles.create("Docs").unwrap();
+        let photos = profiles.create("Photos").unwrap();
+
+        assert!(matches!(
+            profiles.rename(photos.id, "DOCS"),
+            Err(ProfileError::DuplicateName)
+        ));
+        assert_eq!(profiles.get(photos.id).unwrap().name.as_str(), "Photos");
+    }
+
+    #[test]
+    fn a_rename_to_an_invalid_name_is_refused() {
+        let profiles = profiles();
+        let docs = profiles.create("Docs").unwrap();
+        assert!(matches!(
+            profiles.rename(docs.id, "  "),
+            Err(ProfileError::EmptyName)
+        ));
+    }
+
+    #[test]
+    fn renaming_an_absent_profile_is_not_found() {
+        assert!(matches!(
+            profiles().rename(ProfileId::new(), "Docs"),
+            Err(ProfileError::NotFound)
+        ));
     }
 
     #[test]

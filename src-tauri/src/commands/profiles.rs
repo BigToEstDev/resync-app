@@ -36,6 +36,20 @@ pub async fn profile_delete(state: State<'_, AppState>, id: String) -> Result<()
     Ok(())
 }
 
+/// A new name: the same failures as at `profile_create` but the limit; `syncBusy` while the profile is
+/// synced.
+#[tauri::command]
+pub async fn profile_rename(
+    state: State<'_, AppState>,
+    id: String,
+    name: String,
+) -> Result<Profile, CommandError> {
+    let id = ProfileId::parse(&id).ok_or(CommandError::NotFound)?;
+    lock(&state.diffs).not_syncing(id)?;
+    let profiles = state.profiles.clone();
+    blocking(move || Ok(lock(&profiles).rename(id, &name)?)).await
+}
+
 #[tauri::command]
 pub async fn profile_get(state: State<'_, AppState>, id: String) -> Result<Profile, CommandError> {
     let id = ProfileId::parse(&id).ok_or(CommandError::NotFound)?;

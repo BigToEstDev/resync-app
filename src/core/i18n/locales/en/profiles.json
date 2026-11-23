@@ -9,8 +9,9 @@
   "dnd_end": "The tab «{{name}}» is moved",
   "dnd_cancel": "Moving the tab «{{name}}» is cancelled",
 
-  "create_name_label": "Name",
-  "create_name_placeholder": "Documents backup",
+  "name_label": "Name",
+  "name_placeholder": "Documents backup",
+  "rename_profile": "Rename the profile",
 
   "delete_title": "Delete the profile «{{name}}»?",
   "delete_description": "The profile and its settings are deleted for good. The files in its folders stay as they are.",

@@ -14,19 +14,26 @@ import { Label } from "@/components/ui/label";
 
 import { PROFILE_NAME_MAX } from "../../domain/Profile";
 import { failureText } from "./failureText";
-import type { CreateDialogState } from "./ProfilesState";
+import type { NameDialogState } from "./ProfilesState";
 
 const NAME_INPUT_ID = "profile-name";
 const NAME_ERROR_ID = "profile-name-error";
 
-/** The name of a new profile. Open while `dialog` is not null. */
-export function CreateProfileDialog({
+/**
+ * The name of a profile - a new one or a new name of one. Open while `dialog` is not null; `title` and
+ * `submitLabel` tell which.
+ */
+export function ProfileNameDialog({
   dialog,
+  title,
+  submitLabel,
   onNameChange,
   onSubmit,
   onClose,
 }: {
-  dialog: CreateDialogState | null;
+  dialog: NameDialogState | null;
+  title: string;
+  submitLabel: string;
   onNameChange: (name: string) => void;
   onSubmit: () => void;
   onClose: () => void;
@@ -46,22 +53,23 @@ export function CreateProfileDialog({
           }}
         >
           <DialogHeader>
-            <DialogTitle>{t("new_profile")}</DialogTitle>
+            <DialogTitle>{title}</DialogTitle>
           </DialogHeader>
 
           <div className="grid gap-2">
-            <Label htmlFor={NAME_INPUT_ID}>{t("create_name_label")}</Label>
+            <Label htmlFor={NAME_INPUT_ID}>{t("name_label")}</Label>
             <Input
               id={NAME_INPUT_ID}
               autoFocus
               autoComplete="off"
               maxLength={PROFILE_NAME_MAX}
-              placeholder={t("create_name_placeholder")}
+              placeholder={t("name_placeholder")}
               value={dialog?.name ?? ""}
               disabled={submitting}
               aria-invalid={error !== null}
               aria-describedby={error ? NAME_ERROR_ID : undefined}
               onChange={(event) => onNameChange(event.target.value)}
+              onFocus={(event) => event.target.select()}
             />
             {error && (
               <p id={NAME_ERROR_ID} className="text-sm text-destructive">
@@ -76,7 +84,7 @@ export function CreateProfileDialog({
             </Button>
             <Button type="submit" disabled={submitting || (dialog?.name.trim() ?? "") === ""}>
               {submitting && <LoaderCircle className="animate-spin" />}
-              {t("common:action_create")}
+              {submitLabel}
             </Button>
           </DialogFooter>
         </form>

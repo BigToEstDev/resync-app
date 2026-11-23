@@ -44,6 +44,18 @@ class FakeRepository implements ProfileRepository {
     return created;
   };
 
+  rename = async (id: string, name: string) => {
+    const trimmed = name.trim();
+    const taken = this.profiles.some(
+      (p) => p.id !== id && p.name.toLowerCase() === trimmed.toLowerCase(),
+    );
+    if (taken) throw new ProfileFailure("duplicateName");
+    const index = this.profiles.findIndex((p) => p.id === id);
+    if (index < 0) throw new ProfileFailure("notFound");
+    this.profiles[index] = { ...this.profiles[index], name: trimmed };
+    return this.profiles[index];
+  };
+
   delete = async (id: string) => {
     if (this.failDelete) throw this.failDelete;
     this.profiles = this.profiles.filter((p) => p.id !== id);
@@ -188,6 +200,53 @@ describe("ProfilesProcessor", () => {
     expect(processor.container.state.profiles.map((p) => p.id)).toEqual(["a", "b"]);
   });
 
+  it("renames a profile: the tab gets the new name", async () => {
+    const repository = new FakeRepository([profile("a"), profile("b")]);
+    const processor = await started(repository);
+
+    processor.openRename(processor.container.state.profiles[0]);
+    expect(processor.container.state.rename).toMatchObject({ name: "Profile a" });
+    processor.changeRenameName(" Docs ");
+    await processor.submitRename();
+
+    expect(processor.container.state.rename).toBeNull();
+    expect(processor.container.state.profiles.map((p) => p.name)).toEqual(["Docs", "Profile b"]);
+    expect(repository.profiles[0].name).toBe("Docs");
+  });
+
+  it("the same name closes the rename with nothing saved", async () => {
+    const repository = new FakeRepository([profile("a")]);
+    repository.rename = async () => {
+      throw new Error("must not be called");
+    };
+    const processor = await started(repository);
+
+    processor.openRename(processor.container.state.profiles[0]);
+    processor.changeRenameName(" Profile a ");
+    await processor.submitRename();
+
+    expect(processor.container.state.rename).toBeNull();
+  });
+
+  it("a refused rename keeps the dialog and shows why", async () => {
+    const repository = new FakeRepository([profile("a"), profile("b")]);
+    const processor = await started(repository);
+
+    processor.openRename(processor.container.state.profiles[1]);
+    processor.changeRenameName("profile A");
+    await processor.submitRename();
+
+    expect(processor.container.state.rename).toMatchObject({
+      submitting: false,
+      error: "duplicateName",
+    });
+    expect(processor.container.state.profiles[1].name).toBe("Profile b");
+
+    processor.changeRenameName("  ");
+    await processor.submitRename();
+    expect(processor.container.state.rename?.error).toBe("emptyName");
+  });
+
   it("waits while a profile is synced: no switch, no new profile, no delete", async () => {
     const repository = new FakeRepository();
     await repository.create("a");
@@ -200,11 +259,13 @@ describe("ProfilesProcessor", () => {
     processor.select(second.id);
     processor.openCreate();
     processor.askDelete(second);
+    processor.openRename(first);
 
     expect(processor.container.state).toMatchObject({
       locked: true,
       activeId: first.id,
       create: null,
+      rename: null,
       remove: null,
     });
     expect(processor.canCreate()).toBe(false);

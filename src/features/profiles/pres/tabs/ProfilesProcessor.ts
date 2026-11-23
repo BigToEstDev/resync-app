@@ -128,6 +128,59 @@ export class ProfilesProcessor implements Processor<ProfilesState, NoEffect> {
     });
   }
 
+  openRename(profile: Profile): void {
+    if (this.container.state.locked) return;
+    this.container.reduce((s) => ({
+      ...s,
+      rename: { profile, name: profile.name, submitting: false, error: null },
+    }));
+  }
+
+  changeRenameName(name: string): void {
+    this.container.reduce((s) =>
+      s.rename ? { ...s, rename: { ...s.rename, name, error: null } } : s,
+    );
+  }
+
+  closeRename(): void {
+    if (this.container.state.rename?.submitting) return;
+    this.container.reduce((s) => ({ ...s, rename: null }));
+  }
+
+  /** The same name - nothing to save, the dialog just closes. */
+  submitRename(): Promise<void> {
+    const dialog = this.container.state.rename;
+    if (!dialog || dialog.submitting) return Promise.resolve();
+    const name = dialog.name.trim();
+    if (name === "") {
+      this.container.reduce((s) => ({ ...s, rename: { ...dialog, error: "emptyName" } }));
+      return Promise.resolve();
+    }
+    if (name === dialog.profile.name) {
+      this.container.reduce((s) => ({ ...s, rename: null }));
+      return Promise.resolve();
+    }
+
+    this.container.reduce((s) => ({ ...s, rename: { ...dialog, submitting: true, error: null } }));
+    return this.container.launch(async (scope) => {
+      try {
+        const renamed = await this.repository.rename(dialog.profile.id, name);
+        scope.reduce((s) => ({
+          ...s,
+          profiles: s.profiles.map((p) => (p.id === renamed.id ? renamed : p)),
+          rename: null,
+        }));
+      } catch (error) {
+        const kind = failureKind(error);
+        if (kind === "unexpected") this.errorLog.unexpected("profiles.rename", error);
+        scope.reduce((s) => ({
+          ...s,
+          rename: s.rename && { ...s.rename, submitting: false, error: kind },
+        }));
+      }
+    });
+  }
+
   askDelete(profile: Profile): void {
     if (this.container.state.locked) return;
     this.container.reduce((s) => ({ ...s, remove: { profile, deleting: false, error: null } }));

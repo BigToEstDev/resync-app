@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { useAppContainer } from "@/app/AppContainerContext";
 import { useProcessor } from "@/core/mvi/useProcessor";
 import { DiffButton } from "@/features/diff/pres/diff/DiffButton";
@@ -10,8 +12,10 @@ import { Workspace } from "./Workspace";
 /**
  * The workspace of one profile: its card with the button of the diff on the left, the diff on the right.
  * Both share one diff; a change of the folders in the card forgets it, and they wait while it is synced. Made anew for every profile (`key`).
+ *
+ * `title` - over the card: the name of the profile, from the tabs.
  */
-export function ProfileWorkspace({ profileId }: { profileId: string }) {
+export function ProfileWorkspace({ profileId, title }: { profileId: string; title: ReactNode }) {
   const { diff, sync, diffViews, syncActivity, errorLog } = useAppContainer();
   const [state, processor] = useProcessor(
     () => new DiffProcessor(profileId, diff, sync, diffViews, syncActivity, errorLog),
@@ -21,6 +25,7 @@ export function ProfileWorkspace({ profileId }: { profileId: string }) {
     <Workspace
       card={
         <SyncCard
+          title={title}
           profileId={profileId}
           // The folders being synced stay as they are
           disabled={state.status.type === "syncing"}

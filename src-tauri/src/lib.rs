@@ -30,6 +30,7 @@ pub fn run() {
             commands::profiles::profiles_list,
             commands::profiles::profile_create,
             commands::profiles::profile_delete,
+            commands::profiles::profile_rename,
             commands::profiles::profile_get,
             commands::profiles::profile_update_sync,
             commands::session::session_get,

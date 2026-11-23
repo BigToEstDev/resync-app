@@ -9,8 +9,9 @@
   "dnd_end": "Вкладка «{{name}}» перемещена",
   "dnd_cancel": "Перемещение вкладки «{{name}}» отменено",
 
-  "create_name_label": "Название",
-  "create_name_placeholder": "Бэкап документов",
+  "name_label": "Название",
+  "name_placeholder": "Бэкап документов",
+  "rename_profile": "Переименовать профиль",
 
   "delete_title": "Удалить профиль «{{name}}»?",
   "delete_description": "Профиль и его настройки удаляются насовсем. Файлы в его папках не затрагиваются.",

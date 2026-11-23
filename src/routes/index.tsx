@@ -13,8 +13,12 @@ export const Route = createFileRoute("/")({
 function Start() {
   return (
     <ProfilesScreen>
-      {(profile) =>
-        profile ? <ProfileWorkspace key={profile.id} profileId={profile.id} /> : <Workspace />
+      {(profile, title) =>
+        profile ? (
+          <ProfileWorkspace key={profile.id} profileId={profile.id} title={title} />
+        ) : (
+          <Workspace />
+        )
       }
     </ProfilesScreen>
   );

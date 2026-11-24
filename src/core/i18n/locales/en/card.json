@@ -7,6 +7,10 @@
   "direction_two_way": "Both ways",
   "swap": "Swap the source and the destination",
 
+  "show_diff_label": "Show the differences before the sync",
+  "no_diff_title": "Sync without the differences?",
+  "no_diff_description": "The differences will not be shown: the sync starts right after the scan.",
+
   "load_failed": "Could not load the profile",
 
   "error_same_path": "The source and the destination are the same folder",

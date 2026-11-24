@@ -74,8 +74,8 @@ class FakeRepository implements DiffRepository {
     this.onProgress(scanned);
   }
 
-  finish(root = node(0, "")) {
-    this.kept = { root, totals: TOTALS, run: this.nextRun++ };
+  finish(root = node(0, ""), totals = TOTALS) {
+    this.kept = { root, totals, run: this.nextRun++ };
     this.settle?.resolve(this.kept);
   }
 
@@ -136,6 +136,11 @@ async function started(
   processor.container.attach();
   await processor.load();
   return { processor, repository, syncs, activity, views, log };
+}
+
+/** Lets the awaited promises go on. */
+function settled() {
+  return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 async function built(processor: DiffProcessor, repository: FakeRepository) {
@@ -416,6 +421,70 @@ describe("DiffProcessor", () => {
     await processor.build();
     expect(processor.container.state.status).toMatchObject({ type: "syncing" });
     expect(repository.cancelled).toEqual([]);
+  });
+
+  it("with the differences off, scans and syncs at once, the tree not shown", async () => {
+    const { processor, repository, syncs, activity } = await started();
+    processor.setShowDiff(false);
+
+    const going = processor.syncDirectly();
+    expect(processor.container.state.status).toEqual({ type: "building", scanned: 0 });
+    repository.finish();
+    await settled();
+    expect(processor.container.state.status).toMatchObject({
+      type: "syncing",
+      root: null,
+      run: 1,
+    });
+    expect(activity.profileId).toBe(PROFILE);
+    const report: SyncReport = { done: 3, failures: [], cancelled: false };
+    syncs.finish(report);
+    await going;
+
+    expect(syncs.runs).toEqual([1]);
+    expect(processor.container.state).toMatchObject({ status: { type: "idle" }, lastSync: report });
+  });
+
+  it("with the differences off and nothing differing, forgets the diff and syncs nothing", async () => {
+    const { processor, repository, syncs } = await started();
+    processor.setShowDiff(false);
+
+    const going = processor.syncDirectly();
+    repository.finish(node(0, ""), { items: 0, bytes: 0 });
+    await going;
+
+    expect(syncs.runs).toEqual([]);
+    expect(repository.cancelled).toEqual([PROFILE]);
+    expect(processor.container.state).toMatchObject({
+      status: { type: "idle" },
+      lastSync: { done: 0, failures: [], cancelled: false },
+    });
+  });
+
+  it("a cancel of the scan before a direct sync syncs nothing", async () => {
+    const { processor, repository, syncs } = await started();
+    processor.setShowDiff(false);
+
+    const going = processor.syncDirectly();
+    await processor.reset();
+    repository.finish();
+    await going;
+
+    expect(syncs.runs).toEqual([]);
+    expect(processor.container.state.status).toEqual({ type: "idle" });
+  });
+
+  it("turning the differences off keeps the shown diff for the sync", async () => {
+    const { processor, repository } = await started();
+    await built(processor, repository);
+
+    processor.setShowDiff(false);
+
+    expect(processor.container.state).toMatchObject({
+      showDiff: false,
+      status: { type: "ready", run: 1 },
+    });
+    expect(processor.canSync()).toBe(true);
   });
 
   it("a cancel of the sync goes to the core", async () => {

@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
-import { hasChanges } from "../../domain/DiffNode";
+import { hasChanges, type DiffNode } from "../../domain/DiffNode";
 import type { SyncReport } from "../../domain/SyncReport";
 import { ChangeCountsView } from "./ChangeCountsView";
 import type { DiffProcessor } from "./DiffProcessor";
@@ -31,7 +31,7 @@ export function DiffPanel({ state, processor }: { state: DiffState; processor: D
     <div className="flex h-full flex-col gap-3">
       <header className="flex items-center gap-3">
         <h2 className="text-sm text-muted-foreground">{t("shell:tree_title")}</h2>
-        {(status.type === "ready" || status.type === "syncing") && (
+        {(status.type === "ready" || status.type === "syncing") && status.root && (
           <ChangeCountsView counts={status.root.changes} />
         )}
         <div className="ml-auto flex items-center gap-2">
@@ -76,24 +76,43 @@ function Body({ state, processor }: { state: DiffState; processor: DiffProcessor
       return (
         <Message className="text-destructive">{failureText(t, status.kind, status.path)}</Message>
       );
-    case "ready":
     case "syncing":
-      // Nothing to show: no changes, and the unchanged hidden or none at all
-      if (!hasChanges(status.root.changes) && (!state.showAll || !status.root.hasChildren)) {
-        return <Message>{t("no_differences")}</Message>;
-      }
-      return (
-        <DiffTreeView
-          key={status.run}
-          root={status.root}
-          run={status.run}
-          showAll={state.showAll}
-          checks={state.checks}
-          checkable={status.type === "ready"}
-          processor={processor}
-        />
-      );
+      // Synced without showing the differences: the progress is on the button
+      if (!status.root) return <Message>{t("syncing_no_diff")}</Message>;
+      return <Tree state={state} root={status.root} run={status.run} processor={processor} />;
+    case "ready":
+      return <Tree state={state} root={status.root} run={status.run} processor={processor} />;
   }
+}
+
+/** The tree of a shown diff; its checkboxes wait while it is synced. */
+function Tree({
+  state,
+  root,
+  run,
+  processor,
+}: {
+  state: DiffState;
+  root: DiffNode;
+  run: number;
+  processor: DiffProcessor;
+}) {
+  const { t } = useTranslation("diff");
+  // Nothing to show: no changes, and the unchanged hidden or none at all
+  if (!hasChanges(root.changes) && (!state.showAll || !root.hasChildren)) {
+    return <Message>{t("no_differences")}</Message>;
+  }
+  return (
+    <DiffTreeView
+      key={run}
+      root={root}
+      run={run}
+      showAll={state.showAll}
+      checks={state.checks}
+      checkable={state.status.type === "ready"}
+      processor={processor}
+    />
+  );
 }
 
 /** How the last sync ended: done, stopped; the failures - in a dialog. */

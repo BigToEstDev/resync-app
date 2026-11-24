@@ -22,6 +22,7 @@
 
   "sync": "Синхронизировать",
   "syncing": "Синхронизация… {{done}} из {{total}}",
+  "syncing_no_diff": "Синхронизация без показа отличий",
   "sync_progress_label": "Ход синхронизации",
   "check_label": "Исключить {{name}}",
 

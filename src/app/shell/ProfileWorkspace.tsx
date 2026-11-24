@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useCallback, type ReactNode } from "react";
 
 import { useAppContainer } from "@/app/AppContainerContext";
 import { useProcessor } from "@/core/mvi/useProcessor";
@@ -11,7 +11,9 @@ import { Workspace } from "./Workspace";
 
 /**
  * The workspace of one profile: its card with the button of the diff on the left, the diff on the right.
- * Both share one diff; a change of the folders in the card forgets it, and they wait while it is synced. Made anew for every profile (`key`).
+ * Both share one diff; a change of the folders in the card forgets it, a change of whether the
+ * differences are shown does not; the card waits while the diff is built or synced. Made anew for every
+ * profile (`key`).
  *
  * `title` - over the card: the name of the profile, from the tabs.
  */
@@ -20,6 +22,10 @@ export function ProfileWorkspace({ profileId, title }: { profileId: string; titl
   const [state, processor] = useProcessor(
     () => new DiffProcessor(profileId, diff, sync, diffViews, syncActivity, errorLog),
   );
+  const setShowDiff = useCallback(
+    (showDiff: boolean) => processor.setShowDiff(showDiff),
+    [processor],
+  );
 
   return (
     <Workspace
@@ -27,9 +33,10 @@ export function ProfileWorkspace({ profileId, title }: { profileId: string; titl
         <SyncCard
           title={title}
           profileId={profileId}
-          // The folders being synced stay as they are
-          disabled={state.status.type === "syncing"}
+          // What is scanned or synced stays as it is
+          disabled={state.status.type === "building" || state.status.type === "syncing"}
           onPairChanged={() => void processor.reset()}
+          onShowDiffChanged={setShowDiff}
         />
       }
       cardActions={<DiffButton state={state} processor={processor} />}

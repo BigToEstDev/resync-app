@@ -22,6 +22,7 @@
 
   "sync": "Sync",
   "syncing": "Syncing… {{done}} of {{total}}",
+  "syncing_no_diff": "Syncing without showing the differences",
   "sync_progress_label": "Sync progress",
   "check_label": "Exclude {{name}}",
 

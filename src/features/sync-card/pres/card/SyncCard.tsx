@@ -1,9 +1,11 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { ArrowDown, ArrowDownUp, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useAppContainer } from "@/app/AppContainerContext";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProcessor } from "@/core/mvi/useProcessor";
 import { useDelayedFlag } from "@/hooks/useDelayedFlag";
@@ -11,6 +13,7 @@ import { useDelayedFlag } from "@/hooks/useDelayedFlag";
 import type { FolderSide } from "../../domain/SyncPair";
 import { failureText } from "./failureText";
 import { FolderField } from "./FolderField";
+import { NoDiffDialog } from "./NoDiffDialog";
 import { RoundIconButton } from "./RoundIconButton";
 import { SyncCardProcessor } from "./SyncCardProcessor";
 import type { SyncCardState } from "./SyncCardState";
@@ -20,10 +23,12 @@ const BUSY_LOOK_DELAY_MS = 300;
 
 /**
  * The card of a profile (section 3): the source and the destination one over the other, the direction in
- * the middle between them, the swap on the right. Made anew for every profile (`key`).
+ * the middle between them, the swap on the right; under them - the options of the sync. Made anew for
+ * every profile (`key`).
  *
  * `title` - over the folders, the card does not know what (the name of the profile); `onPairChanged` -
- * the folders or the direction were saved changed; `disabled` - they may not change now.
+ * the folders or the direction were saved changed; `onShowDiffChanged` - whether the differences are
+ * shown before the sync, once loaded and on each change; `disabled` - nothing of the sync may change now.
  */
 export function SyncCard({ title, ...props }: { title?: ReactNode } & CardBodyProps) {
   return (
@@ -38,9 +43,15 @@ interface CardBodyProps {
   profileId: string;
   disabled?: boolean;
   onPairChanged?: () => void;
+  onShowDiffChanged?: (showDiff: boolean) => void;
 }
 
-function CardBody({ profileId, disabled = false, onPairChanged }: CardBodyProps) {
+function CardBody({
+  profileId,
+  disabled = false,
+  onPairChanged,
+  onShowDiffChanged,
+}: CardBodyProps) {
   const { t } = useTranslation(["card", "common"]);
   const { syncCard, folderPicker, errorLog } = useAppContainer();
   const [state, processor] = useProcessor(
@@ -52,6 +63,11 @@ function CardBody({ profileId, disabled = false, onPairChanged }: CardBodyProps)
   // The processor ignores clicks while busy at once; the controls look busy only when it lasts
   const busy =
     useDelayedFlag(state.picking !== null || state.saving, BUSY_LOOK_DELAY_MS) || disabled;
+  const loaded = state.status === "ready";
+  const { showDiff } = state.pair;
+  useEffect(() => {
+    if (loaded) onShowDiffChanged?.(showDiff);
+  }, [loaded, showDiff, onShowDiffChanged]);
 
   if (state.status === "loading") return <CardSkeleton />;
 
@@ -87,6 +103,22 @@ function CardBody({ profileId, disabled = false, onPairChanged }: CardBodyProps)
       <Between state={state} busy={busy} processor={processor} />
       {field("destination")}
       {errorOf(null) && <p className="text-sm text-destructive">{errorOf(null)}</p>}
+      <div className="flex items-center gap-2 pt-1">
+        <Checkbox
+          id={`show-diff-${profileId}`}
+          checked={showDiff}
+          disabled={busy}
+          onCheckedChange={() => void processor.toggleShowDiff()}
+        />
+        <Label htmlFor={`show-diff-${profileId}`} className="text-sm font-normal">
+          {t("show_diff_label")}
+        </Label>
+      </div>
+      <NoDiffDialog
+        open={state.confirmingNoDiff}
+        onConfirm={() => void processor.confirmNoDiff()}
+        onClose={() => processor.cancelNoDiff()}
+      />
     </div>
   );
 }

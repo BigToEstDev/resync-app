@@ -5,7 +5,7 @@ import type { ErrorLog } from "@/core/log/ErrorLog";
 
 import { SyncCardFailure } from "../../domain/SyncCardFailure";
 import type { SyncCardRepository } from "../../domain/SyncCardRepository";
-import type { SyncPair } from "../../domain/SyncPair";
+import { EMPTY_PAIR, type SyncPair } from "../../domain/SyncPair";
 import { SyncCardProcessor } from "./SyncCardProcessor";
 
 const silentLog: ErrorLog = { unexpected: () => {} };
@@ -15,7 +15,7 @@ const PROFILE = "p1";
 class FakeRepository implements SyncCardRepository {
   saved: SyncPair[] = [];
 
-  constructor(public pair: SyncPair = { source: null, destination: null, direction: "oneWay" }) {}
+  constructor(public pair: SyncPair = EMPTY_PAIR) {}
 
   get = async () => this.pair;
 
@@ -53,17 +53,13 @@ async function started(repository: FakeRepository, picker = new FakePicker()) {
 
 describe("SyncCardProcessor", () => {
   it("loads the pair of the profile", async () => {
-    const pair: SyncPair = { source: "/a", destination: "/b", direction: "twoWay" };
+    const pair: SyncPair = { ...EMPTY_PAIR, source: "/a", destination: "/b", direction: "twoWay" };
     const { processor } = await started(new FakeRepository(pair));
     expect(processor.container.state).toMatchObject({ status: "ready", pair });
   });
 
   it("saves the chosen folder; the dialog opens at the current one", async () => {
-    const repository = new FakeRepository({
-      source: "/old",
-      destination: null,
-      direction: "oneWay",
-    });
+    const repository = new FakeRepository({ ...EMPTY_PAIR, source: "/old" });
     const { processor, picker } = await started(repository);
     picker.answer = "/data";
 
@@ -89,11 +85,7 @@ describe("SyncCardProcessor", () => {
   });
 
   it("a folder inside the other is not applied; the error is under its field", async () => {
-    const repository = new FakeRepository({
-      source: "/data",
-      destination: null,
-      direction: "oneWay",
-    });
+    const repository = new FakeRepository({ ...EMPTY_PAIR, source: "/data" });
     const { processor, picker } = await started(repository);
     picker.answer = "/data/docs";
 
@@ -104,7 +96,7 @@ describe("SyncCardProcessor", () => {
   });
 
   it("toggles the direction and swaps the folders", async () => {
-    const repository = new FakeRepository({ source: "/a", destination: "/b", direction: "oneWay" });
+    const repository = new FakeRepository({ ...EMPTY_PAIR, source: "/a", destination: "/b" });
     const { processor } = await started(repository);
 
     await processor.toggleDirection();
@@ -114,11 +106,12 @@ describe("SyncCardProcessor", () => {
       source: "/b",
       destination: "/a",
       direction: "twoWay",
+      showDiff: true,
     });
   });
 
   it("tells when the saved pair changed, not when it stayed the same", async () => {
-    const repository = new FakeRepository({ source: "/a", destination: "/b", direction: "oneWay" });
+    const repository = new FakeRepository({ ...EMPTY_PAIR, source: "/a", destination: "/b" });
     const { processor, picker } = await started(repository);
     const effects: unknown[] = [];
     processor.container.subscribe((effect) => effects.push(effect));
@@ -129,6 +122,42 @@ describe("SyncCardProcessor", () => {
 
     await processor.swap();
     expect(effects).toEqual([{ type: "pairChanged" }]);
+  });
+
+  it("asks before the differences are no longer shown; a cancel keeps them", async () => {
+    const repository = new FakeRepository({ ...EMPTY_PAIR, source: "/a", destination: "/b" });
+    const { processor } = await started(repository);
+
+    await processor.toggleShowDiff();
+    expect(processor.container.state.confirmingNoDiff).toBe(true);
+    expect(repository.saved).toHaveLength(0);
+
+    processor.cancelNoDiff();
+    expect(processor.container.state).toMatchObject({
+      confirmingNoDiff: false,
+      pair: { showDiff: true },
+    });
+    expect(repository.saved).toHaveLength(0);
+  });
+
+  it("the confirmed change is saved and is not a change of the pair", async () => {
+    const repository = new FakeRepository({ ...EMPTY_PAIR, source: "/a", destination: "/b" });
+    const { processor } = await started(repository);
+    const effects: unknown[] = [];
+    processor.container.subscribe((effect) => effects.push(effect));
+
+    await processor.toggleShowDiff();
+    await processor.confirmNoDiff();
+    expect(processor.container.state).toMatchObject({
+      confirmingNoDiff: false,
+      pair: { showDiff: false },
+    });
+
+    // Back on - at once, no question
+    await processor.toggleShowDiff();
+    expect(processor.container.state.pair.showDiff).toBe(true);
+    expect(repository.saved.map((pair) => pair.showDiff)).toEqual([false, true]);
+    expect(effects).toEqual([]);
   });
 
   it("a failed load shows the retry", async () => {

@@ -17,14 +17,27 @@ pub enum SyncDirection {
     TwoWay,
 }
 
-/// The two folders of a profile and the way between them. A folder not chosen yet is `None`; a missing
-/// field reads as its default, so a file of an older version still loads.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// The two folders of a profile, the way between them and how the sync goes. A folder not chosen yet is
+/// `None`; a missing field reads as its default, so a file of an older version still loads.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SyncPair {
     pub source: Option<PathBuf>,
     pub destination: Option<PathBuf>,
     pub direction: SyncDirection,
+    /// The differences are shown before the sync; off - the sync goes right after the scan.
+    pub show_diff: bool,
+}
+
+impl Default for SyncPair {
+    fn default() -> Self {
+        Self {
+            source: None,
+            destination: None,
+            direction: SyncDirection::default(),
+            show_diff: true,
+        }
+    }
 }
 
 impl SyncPair {
@@ -65,7 +78,7 @@ mod tests {
         SyncPair {
             source: Some(source.into()),
             destination: Some(destination.into()),
-            direction: SyncDirection::OneWay,
+            ..SyncPair::default()
         }
     }
 
@@ -116,9 +129,18 @@ mod tests {
     }
 
     #[test]
-    fn missing_fields_read_as_empty_one_way() {
+    fn missing_fields_read_as_empty_one_way_with_the_differences_shown() {
         let pair: SyncPair = serde_json::from_str("{}").unwrap();
         assert_eq!(pair, SyncPair::default());
         assert_eq!(pair.direction, SyncDirection::OneWay);
+        assert!(pair.show_diff);
+    }
+
+    #[test]
+    fn a_pair_of_an_older_version_shows_the_differences() {
+        let pair: SyncPair =
+            serde_json::from_str(r#"{"source":"/docs","direction":"twoWay"}"#).unwrap();
+        assert!(pair.show_diff);
+        assert_eq!(pair.direction, SyncDirection::TwoWay);
     }
 }

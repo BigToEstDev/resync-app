@@ -103,7 +103,7 @@ function CardBody({
       <Between state={state} busy={busy} processor={processor} />
       {field("destination")}
       {errorOf(null) && <p className="text-sm text-destructive">{errorOf(null)}</p>}
-      <div className="flex items-center gap-2 pt-1">
+      <div className="flex items-center gap-2 pt-4">
         <Checkbox
           id={`show-diff-${profileId}`}
           checked={showDiff}

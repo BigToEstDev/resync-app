@@ -11,7 +11,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-/** A confirmation of an option of the card: what it does, «Confirm» / «Cancel». */
+/** A confirmation: what is about to be done, «Confirm» / «Cancel» (the common strings). Open while `open`. */
 export function ConfirmDialog({
   open,
   title,

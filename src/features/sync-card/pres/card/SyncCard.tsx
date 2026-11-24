@@ -15,7 +15,7 @@ import { useDelayedFlag } from "@/hooks/useDelayedFlag";
 import { foldersChosen, type CardFolder } from "../../domain/SyncPair";
 import { failureText } from "./failureText";
 import { FolderField } from "./FolderField";
-import { ConfirmDialog } from "./ConfirmDialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { RoundIconButton } from "./RoundIconButton";
 import { SyncCardProcessor } from "./SyncCardProcessor";
 import type { SyncCardState } from "./SyncCardState";

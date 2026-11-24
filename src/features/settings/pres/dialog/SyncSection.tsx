@@ -12,7 +12,7 @@ import {
   type VersionNaming,
 } from "@/core/sync/Deletion";
 
-import { ConfirmDialog } from "./ConfirmDialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SettingCard } from "./SettingCard";
 import type { SettingsProcessor } from "./SettingsProcessor";
 import type { ApplyStatus, SettingsState } from "./SettingsState";

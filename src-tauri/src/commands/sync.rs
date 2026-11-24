@@ -1,7 +1,10 @@
 //! The sync of a profile's diff: run it with progress, cancel it.
 
 use resync_core::profile::{ProfileId, check_ready};
-use resync_core::sync::{ProgressSnapshot, SyncProgress, SyncReport, TrashRemover, sync};
+use resync_core::sync::{
+    DeletionMode, Disposer, PermanentDisposer, ProgressSnapshot, SyncProgress, SyncReport,
+    SystemBin, TrashDisposer, VersionsDisposer, local_now, sync,
+};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
@@ -22,7 +25,8 @@ struct SyncProgressEvent {
 }
 
 /// Syncs the included part of the profile's diff `run`, sending [`PROGRESS_EVENT`] meanwhile; the
-/// removed go to the trash. The diff is forgotten after it - also when it fails: the folders changed.
+/// deleted and the replaced go as the profile says - for good, to the trash, to its versions folder named
+/// as the settings say. Not unless every folder of the profile is there - nothing is created. The diff is forgotten after it - also when it fails: the folders changed.
 /// `diffStale` - the profile's folders are no longer the ones of the diff; `diffOutdated` - the folders
 /// changed since the diff, nothing is done.
 #[tauri::command]
@@ -38,6 +42,17 @@ pub async fn sync_run(
     // Every folder of the profile there - nothing is created in place of one gone
     let ready = pair.clone();
     blocking(move || Ok(check_ready(&ready)?)).await?;
+    let settings = state.settings.clone();
+    let naming = blocking(move || Ok(lock(&settings).load().version_naming)).await?;
+    let disposer: Box<dyn Disposer> = match (pair.deletion, pair.versions.clone()) {
+        (DeletionMode::Permanent, _) => Box::new(PermanentDisposer),
+        (DeletionMode::Trash, _) => Box::new(TrashDisposer::new(SystemBin)),
+        (DeletionMode::Versioning, Some(versions)) => {
+            Box::new(VersionsDisposer::new(versions, naming, local_now()))
+        }
+        // The check above refuses it
+        (DeletionMode::Versioning, None) => return Err(CommandError::VersionsNotChosen),
+    };
 
     let job = lock(&state.diffs).begin_sync(id, run)?;
     let roots = job.tree.roots();
@@ -64,7 +79,7 @@ pub async fn sync_run(
             sync(
                 &job.tree,
                 &job.selection,
-                &TrashRemover,
+                disposer.as_ref(),
                 &job.cancel,
                 &progress,
             )

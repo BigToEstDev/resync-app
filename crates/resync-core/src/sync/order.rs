@@ -7,7 +7,8 @@ use crate::diff::{Action, DiffNode, DiffTree, NodeId, NodeKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Op {
-    /// The node in the destination goes to the trash - a file, or a folder with all it holds.
+    /// The node in the destination is taken away as the profile says - a file, or a folder with all it
+    /// holds.
     Remove,
     CreateFolder,
     Copy,

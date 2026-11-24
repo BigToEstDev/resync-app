@@ -9,7 +9,7 @@ use serde::Serialize;
 use super::check::{Stage, is_as_seen, outdated};
 use super::copy::{CHUNK_SIZE, CopyError, copy_file};
 use super::order::{Op, Plan, Step, Totals};
-use super::{Remover, Selection, SyncError};
+use super::{Disposer, Selection, SyncError};
 use crate::cancel::CancelToken;
 use crate::diff::{DiffTree, NodeId};
 use crate::profile::{NotReady, folder};
@@ -89,7 +89,7 @@ pub enum FailureReason {
 pub fn sync(
     tree: &DiffTree,
     selection: &Selection,
-    remover: &dyn Remover,
+    disposer: &dyn Disposer,
     cancel: &CancelToken,
     progress: &SyncProgress,
 ) -> Result<SyncReport, SyncError> {
@@ -122,7 +122,7 @@ pub fn sync(
     )?;
     let mut run = Run {
         tree,
-        remover,
+        disposer,
         cancel,
         progress,
         report: SyncReport::default(),
@@ -135,7 +135,8 @@ pub fn sync(
 
 struct Run<'a> {
     tree: &'a DiffTree,
-    remover: &'a dyn Remover,
+    /// Takes away the deleted and the replaced.
+    disposer: &'a dyn Disposer,
     cancel: &'a CancelToken,
     progress: &'a SyncProgress,
     report: SyncReport,
@@ -196,23 +197,32 @@ impl Run<'_> {
             return Outcome::Failed(FailureReason::Changed);
         }
         let roots = self.tree.roots();
-        let (Some(source), Some(target)) = (
+        let (Some(source), Some(target), Some(relative)) = (
             self.tree.path_in(&roots.source, step.node),
             self.tree.path_in(&roots.destination, step.node),
+            self.tree.relative_path(step.node),
         ) else {
             return Outcome::Failed(FailureReason::Changed);
         };
+        let disposer = self.disposer;
 
         let result = match step.op {
-            Op::Remove => self.remover.remove(&target).map_err(CopyError::Io),
+            Op::Remove => disposer.dispose(&target, &relative).map_err(CopyError::Io),
             Op::CreateFolder => fs::create_dir(&target).map_err(CopyError::Io),
             Op::Copy => {
                 let mut copied = 0;
                 let progress = self.progress;
-                let result = copy_file(&source, &target, &mut self.buffer, self.cancel, &mut |n| {
-                    copied += n;
-                    progress.add(0, n);
-                });
+                let result = copy_file(
+                    &source,
+                    &target,
+                    &mut self.buffer,
+                    self.cancel,
+                    &mut |n| {
+                        copied += n;
+                        progress.add(0, n);
+                    },
+                    &mut || disposer.before_replace(&target, &relative),
+                );
                 // A failed file still moves the bar to its end
                 if result.is_err() {
                     progress.add(0, step.bytes.saturating_sub(copied));

@@ -59,12 +59,12 @@ impl Fixture {
         &self,
         tree: &DiffTree,
         selection: &Selection,
-        remover: &dyn Remover,
+        disposer: &dyn Disposer,
     ) -> Result<SyncReport, SyncError> {
         sync(
             tree,
             selection,
-            remover,
+            disposer,
             &CancelToken::new(),
             &SyncProgress::default(),
         )
@@ -123,8 +123,8 @@ struct Deleter {
     meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
-impl Remover for Deleter {
-    fn remove(&self, path: &Path) -> io::Result<()> {
+impl Disposer for Deleter {
+    fn dispose(&self, path: &Path, _relative: &Path) -> io::Result<()> {
         if let Some(change) = self.meanwhile.lock().unwrap().take() {
             change();
         }
@@ -138,6 +138,11 @@ impl Remover for Deleter {
         } else {
             fs::remove_file(path)
         }
+    }
+
+    /// As for good: the copy replaces it.
+    fn before_replace(&self, _path: &Path, _relative: &Path) -> io::Result<()> {
+        Ok(())
     }
 }
 
@@ -613,9 +618,14 @@ fn a_cancelled_copy_leaves_nothing_behind() {
     let cancel = CancelToken::new();
     let mut buffer = vec![0; CHUNK_SIZE];
 
-    let result = copy_file(&big, &target, &mut buffer, &cancel, &mut |_| {
-        cancel.cancel()
-    });
+    let result = copy_file(
+        &big,
+        &target,
+        &mut buffer,
+        &cancel,
+        &mut |_| cancel.cancel(),
+        &mut || Ok(()),
+    );
 
     assert!(matches!(result, Err(CopyError::Cancelled)));
     assert!(listing(&f.destination).is_empty());
@@ -634,6 +644,7 @@ fn a_copy_leaves_no_temporary_files() {
         &mut vec![0; CHUNK_SIZE],
         &CancelToken::new(),
         &mut |n| copied += n,
+        &mut || Ok(()),
     )
     .unwrap();
 

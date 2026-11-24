@@ -21,6 +21,10 @@ pub enum ProfileError {
     SamePath,
     #[error("one folder is inside the other")]
     NestedPath,
+    #[error("the versions folder is the source or the destination")]
+    VersionsSamePath,
+    #[error("the versions folder is inside the source or the destination, or holds one of them")]
+    VersionsNestedPath,
     #[error("the profiles could not be read or written: {0}")]
     Io(#[from] io::Error),
 }

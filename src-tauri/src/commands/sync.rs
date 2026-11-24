@@ -1,6 +1,6 @@
 //! The sync of a profile's diff: run it with progress, cancel it.
 
-use resync_core::profile::ProfileId;
+use resync_core::profile::{ProfileId, check_ready};
 use resync_core::sync::{ProgressSnapshot, SyncProgress, SyncReport, TrashRemover, sync};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
@@ -35,6 +35,9 @@ pub async fn sync_run(
     let id = ProfileId::parse(&id).ok_or(CommandError::NotFound)?;
     let presets = state.presets.clone();
     let pair = blocking(move || Ok(lock(&presets).profiles().get(id)?.sync)).await?;
+    // Every folder of the profile there - nothing is created in place of one gone
+    let ready = pair.clone();
+    blocking(move || Ok(check_ready(&ready)?)).await?;
 
     let job = lock(&state.diffs).begin_sync(id, run)?;
     let roots = job.tree.roots();

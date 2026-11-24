@@ -12,6 +12,7 @@ use super::order::{Op, Plan, Step, Totals};
 use super::{Remover, Selection, SyncError};
 use crate::cancel::CancelToken;
 use crate::diff::{DiffTree, NodeId};
+use crate::profile::{NotReady, folder};
 
 /// How far a sync is, shared with the thread that reports it; read with [`Self::snapshot`].
 #[derive(Debug, Default)]
@@ -83,7 +84,8 @@ pub enum FailureReason {
 }
 
 /// Syncs the included nodes of a diff into its destination. First checks that the disk is still as the
-/// diff saw it - if not, nothing is done: [`SyncError::Outdated`].
+/// diff saw it - if not, nothing is done: [`SyncError::Outdated`]. Nothing is created but what the diff
+/// adds: the destination is there, the caller checked the profile ([`crate::profile::check_ready`]).
 pub fn sync(
     tree: &DiffTree,
     selection: &Selection,
@@ -106,14 +108,18 @@ pub fn sync(
     if plan.is_empty() {
         return Ok(SyncReport::default());
     }
-    if !plan.additions.is_empty() {
-        let root = &tree.roots().destination;
-        fs::create_dir_all(root).map_err(|source| SyncError::DestinationUnavailable {
-            path: root.clone(),
-            source,
-        })?;
-    }
-
+    // Gone since the diff (a drive taken out): nothing is created in its place
+    let roots = tree.roots();
+    folder(
+        &roots.source,
+        NotReady::SourceMissing,
+        NotReady::SourceNotFolder,
+    )?;
+    folder(
+        &roots.destination,
+        NotReady::DestinationMissing,
+        NotReady::DestinationNotFolder,
+    )?;
     let mut run = Run {
         tree,
         remover,

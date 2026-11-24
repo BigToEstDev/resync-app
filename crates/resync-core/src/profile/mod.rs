@@ -12,6 +12,7 @@ mod order;
 mod preset;
 mod presets;
 mod profiles;
+mod ready;
 mod store;
 mod sync_pair;
 
@@ -24,5 +25,7 @@ pub use order::arrange;
 pub use preset::{DEFAULT_PRESET_NAME, Preset, PresetId};
 pub use presets::{MAX_PRESETS, Presets};
 pub use profiles::{MAX_PROFILES, Profiles};
+pub(crate) use ready::folder;
+pub use ready::{NotReady, check_ready};
 pub use store::{Record, Store};
 pub use sync_pair::{SyncDirection, SyncPair};

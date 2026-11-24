@@ -1,5 +1,5 @@
 use resync_core::diff::DiffError;
-use resync_core::profile::ProfileError;
+use resync_core::profile::{NotReady, ProfileError};
 use resync_core::sync::SyncError;
 use serde::Serialize;
 
@@ -23,27 +23,30 @@ pub enum CommandError {
     LastPreset,
     SamePath,
     NestedPath,
-    /// The diff: a folder of the pair is not chosen, missing, not a folder or unreadable; the build was
-    /// cancelled; there is no ready diff to read.
+    /// The versions folder is the source or the destination, or one is inside the other.
+    VersionsSamePath,
+    VersionsNestedPath,
+    /// The profile may not be scanned or synced: a folder of it is not chosen, missing, not a folder or
+    /// unreadable; then the diff: the build was cancelled; there is no ready diff to read.
     FoldersNotChosen,
     SourceMissing,
     SourceNotFolder,
+    DestinationMissing,
     DestinationNotFolder,
+    VersionsNotChosen,
+    VersionsMissing,
+    VersionsNotFolder,
     FolderUnreadable {
         path: String,
     },
     Cancelled,
     DiffNotReady,
     /// The sync: the diff named is not the profile's current one, or its folders are not the profile's
-    /// any more; the profile is being synced; the folders changed since the diff - nothing is done;
-    /// the destination folder could not be created.
+    /// any more; the profile is being synced; the folders changed since the diff - nothing is done.
     DiffStale,
     SyncBusy,
     DiffOutdated {
         changed: u64,
-    },
-    DestinationUnavailable {
-        path: String,
     },
     Unexpected,
 }
@@ -67,7 +70,26 @@ impl From<ProfileError> for CommandError {
             ProfileError::LastPreset => Self::LastPreset,
             ProfileError::SamePath => Self::SamePath,
             ProfileError::NestedPath => Self::NestedPath,
+            ProfileError::VersionsSamePath => Self::VersionsSamePath,
+            ProfileError::VersionsNestedPath => Self::VersionsNestedPath,
             ProfileError::Io(e) => Self::unexpected("profiles", e),
+        }
+    }
+}
+
+impl From<NotReady> for CommandError {
+    fn from(error: NotReady) -> Self {
+        match error {
+            NotReady::NotChosen => Self::FoldersNotChosen,
+            NotReady::VersionsNotChosen => Self::VersionsNotChosen,
+            NotReady::Invalid(e) => e.into(),
+            NotReady::SourceMissing => Self::SourceMissing,
+            NotReady::SourceNotFolder => Self::SourceNotFolder,
+            NotReady::DestinationMissing => Self::DestinationMissing,
+            NotReady::DestinationNotFolder => Self::DestinationNotFolder,
+            NotReady::VersionsMissing => Self::VersionsMissing,
+            NotReady::VersionsNotFolder => Self::VersionsNotFolder,
+            NotReady::Unreadable { path, source } => unreadable(&path, &source),
         }
     }
 }
@@ -75,19 +97,17 @@ impl From<ProfileError> for CommandError {
 impl From<DiffError> for CommandError {
     fn from(error: DiffError) -> Self {
         match error {
-            DiffError::NotChosen => Self::FoldersNotChosen,
-            DiffError::InvalidPair(e) => e.into(),
-            DiffError::SourceMissing => Self::SourceMissing,
-            DiffError::SourceNotFolder => Self::SourceNotFolder,
-            DiffError::DestinationNotFolder => Self::DestinationNotFolder,
-            DiffError::Unreadable { path, source } => {
-                log::warn!("diff: {} could not be read: {source}", path.display());
-                Self::FolderUnreadable {
-                    path: path.display().to_string(),
-                }
-            }
+            DiffError::NotReady(e) => e.into(),
+            DiffError::Unreadable { path, source } => unreadable(&path, &source),
             DiffError::Cancelled => Self::Cancelled,
         }
+    }
+}
+
+fn unreadable(path: &std::path::Path, source: &std::io::Error) -> CommandError {
+    log::warn!("{} could not be read: {source}", path.display());
+    CommandError::FolderUnreadable {
+        path: path.display().to_string(),
     }
 }
 
@@ -106,12 +126,7 @@ impl From<SyncError> for CommandError {
     fn from(error: SyncError) -> Self {
         match error {
             SyncError::Outdated { changed } => Self::DiffOutdated { changed },
-            SyncError::DestinationUnavailable { path, source } => {
-                log::warn!("sync: the destination could not be created: {source}");
-                Self::DestinationUnavailable {
-                    path: path.display().to_string(),
-                }
-            }
+            SyncError::NotReady(e) => e.into(),
         }
     }
 }

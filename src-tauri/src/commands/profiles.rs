@@ -1,4 +1,5 @@
 use resync_core::profile::{PresetId, Profile, ProfileId, SyncPair};
+use resync_core::sync::DeletionMode;
 use tauri::State;
 
 use crate::error::CommandError;
@@ -52,7 +53,8 @@ pub async fn profiles_set_active(
     .await
 }
 
-/// A new profile in the preset: unique in it, no more than the limit in it.
+/// A new profile in the preset: unique in it, no more than the limit in it; its deleted files go as the
+/// settings say now - the profile's own mode from then on.
 #[tauri::command]
 pub async fn profile_create(
     state: State<'_, AppState>,
@@ -61,7 +63,24 @@ pub async fn profile_create(
 ) -> Result<Profile, CommandError> {
     let preset = parse_preset(&preset_id)?;
     let presets = state.presets.clone();
-    blocking(move || Ok(lock(&presets).create_profile(preset, &name)?)).await
+    let settings = state.settings.clone();
+    blocking(move || {
+        let deletion = lock(&settings).load().deletion;
+        Ok(lock(&presets).create_profile(preset, &name, deletion)?)
+    })
+    .await
+}
+
+/// Gives every profile of every preset the mode of the deleted files; their versions folders stay.
+/// `syncBusy` while any profile is synced.
+#[tauri::command]
+pub async fn profiles_set_deletion(
+    state: State<'_, AppState>,
+    deletion: DeletionMode,
+) -> Result<(), CommandError> {
+    lock(&state.diffs).none_syncing()?;
+    let presets = state.presets.clone();
+    blocking(move || Ok(lock(&presets).profiles().set_deletion_of_all(deletion)?)).await
 }
 
 #[tauri::command]
@@ -95,7 +114,8 @@ pub async fn profile_get(state: State<'_, AppState>, id: String) -> Result<Profi
     blocking(move || Ok(lock(&presets).profiles().get(id)?)).await
 }
 
-/// Replaces the folders and the direction; `samePath` / `nestedPath` when they may not be synced,
+/// Replaces the folders, the direction and how the sync goes; `samePath` / `nestedPath` /
+/// `versionsSamePath` / `versionsNestedPath` when they may not be synced,
 /// `syncBusy` while the profile is synced.
 #[tauri::command]
 pub async fn profile_update_sync(

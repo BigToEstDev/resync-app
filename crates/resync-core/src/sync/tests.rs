@@ -13,7 +13,7 @@ use super::copy::{CopyError, copy_file};
 use super::*;
 use crate::cancel::CancelToken;
 use crate::diff::{DiffNode, DiffTree, NodeId, TimeSizeComparer, build};
-use crate::profile::{SyncDirection, SyncPair};
+use crate::profile::{NotReady, SyncDirection, SyncPair};
 
 struct Fixture {
     _dir: TempDir,
@@ -40,7 +40,7 @@ impl Fixture {
             source: Some(self.source.clone()),
             destination: Some(self.destination.clone()),
             direction: SyncDirection::OneWay,
-            show_diff: true,
+            ..SyncPair::default()
         };
         build(
             &pair,
@@ -324,15 +324,19 @@ fn a_copy_keeps_the_modification_time() {
 }
 
 #[test]
-fn a_missing_destination_is_created() {
+fn a_destination_gone_since_the_diff_is_not_created() {
     let f = Fixture::new();
-    fs::remove_dir(&f.destination).unwrap();
     write(&f.source, "a.txt", "a", 0);
     let tree = f.build();
+    fs::remove_dir(&f.destination).unwrap();
 
-    f.sync(&tree, &Selection::new(&tree)).unwrap();
+    let result = f.sync(&tree, &Selection::new(&tree));
 
-    assert_eq!(read(&f.dest("a.txt")), "a");
+    assert!(matches!(
+        result,
+        Err(SyncError::NotReady(NotReady::DestinationMissing))
+    ));
+    assert!(!f.destination.exists());
 }
 
 #[test]

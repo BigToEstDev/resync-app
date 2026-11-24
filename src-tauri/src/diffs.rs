@@ -338,12 +338,15 @@ mod tests {
 
     use super::*;
 
-    /// A diff of the crate's own sources to a folder that does not exist: read only, no temporary files.
+    /// A diff of the crate's own sources to an empty folder: all added, nothing is written. The folder is
+    /// one for the whole run of the tests, left empty in the system's temporary folder.
     fn tree() -> DiffTree {
         let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let empty = std::env::temp_dir().join(format!("resync-diffs-test-{}", std::process::id()));
+        std::fs::create_dir_all(&empty).unwrap();
         let pair = SyncPair {
             source: Some(crate_dir.join("src")),
-            destination: Some(crate_dir.join("no-such-folder")),
+            destination: Some(empty),
             ..SyncPair::default()
         };
         build(

@@ -9,7 +9,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::cancel::CancelToken;
-use crate::profile::{SyncDirection, SyncPair};
+use crate::profile::{NotReady, SyncDirection, SyncPair};
 
 /// A source and a destination in one temporary folder.
 struct Fixture {
@@ -37,7 +37,7 @@ impl Fixture {
             source: Some(self.source.clone()),
             destination: Some(self.destination.clone()),
             direction: SyncDirection::OneWay,
-            show_diff: true,
+            ..SyncPair::default()
         }
     }
 
@@ -145,16 +145,16 @@ fn a_folder_counts_the_changes_at_any_depth() {
 }
 
 #[test]
-fn a_missing_destination_is_all_added() {
+fn a_missing_destination_is_not_scanned_nor_created() {
     let f = Fixture::new();
     fs::remove_dir(&f.destination).unwrap();
     write(&f.source, "a/b.txt", "b", 0);
 
-    let tree = f.build().unwrap();
-
-    assert_eq!(find(&tree, "a").action(), &Action::Add);
-    assert_eq!(find(&tree, "a/b.txt").action(), &Action::Add);
-    assert_eq!(tree.summary().add, 2);
+    assert!(matches!(
+        f.build(),
+        Err(DiffError::NotReady(NotReady::DestinationMissing))
+    ));
+    assert!(!f.destination.exists());
 }
 
 #[test]
@@ -284,49 +284,48 @@ fn an_unreadable_folder_is_skipped_and_the_scan_goes_on() {
 }
 
 #[test]
-fn the_roots_are_checked() {
+fn nothing_is_scanned_unless_the_pair_is_ready() {
     let f = Fixture::new();
+    let build_of = |pair: &SyncPair| {
+        build(
+            pair,
+            &TimeSizeComparer,
+            &CancelToken::new(),
+            &AtomicU64::new(0),
+        )
+    };
     let mut pair = f.pair();
 
     pair.destination = None;
     assert!(matches!(
-        build(
-            &pair,
-            &TimeSizeComparer,
-            &CancelToken::new(),
-            &AtomicU64::new(0)
-        ),
-        Err(DiffError::NotChosen)
+        build_of(&pair),
+        Err(DiffError::NotReady(NotReady::NotChosen))
     ));
 
     pair.destination = Some(f.source.join("inner"));
     assert!(matches!(
-        build(
-            &pair,
-            &TimeSizeComparer,
-            &CancelToken::new(),
-            &AtomicU64::new(0)
-        ),
-        Err(DiffError::InvalidPair(_))
+        build_of(&pair),
+        Err(DiffError::NotReady(NotReady::Invalid(_)))
     ));
 
     write(&f.destination, "file", "f", 0);
     pair.destination = Some(f.destination.join("file"));
     assert!(matches!(
-        build(
-            &pair,
-            &TimeSizeComparer,
-            &CancelToken::new(),
-            &AtomicU64::new(0)
-        ),
-        Err(DiffError::DestinationNotFolder)
+        build_of(&pair),
+        Err(DiffError::NotReady(NotReady::DestinationNotFolder))
     ));
 
     fs::remove_dir(&f.source).unwrap();
-    assert!(matches!(f.build(), Err(DiffError::SourceMissing)));
+    assert!(matches!(
+        f.build(),
+        Err(DiffError::NotReady(NotReady::SourceMissing))
+    ));
 
     fs::write(&f.source, "a file").unwrap();
-    assert!(matches!(f.build(), Err(DiffError::SourceNotFolder)));
+    assert!(matches!(
+        f.build(),
+        Err(DiffError::NotReady(NotReady::SourceNotFolder))
+    ));
 }
 
 #[test]

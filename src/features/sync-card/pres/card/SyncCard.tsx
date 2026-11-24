@@ -137,7 +137,7 @@ function CardBody({
           {t("show_diff_label")}
         </Label>
       </div>
-      <div className="grid gap-2 pt-2">
+      <div className="grid gap-2 pt-4">
         <span className="text-xs tracking-widest text-muted-foreground uppercase">
           {t("deletion_label")}
         </span>

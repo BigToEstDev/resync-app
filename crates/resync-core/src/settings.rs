@@ -1,4 +1,5 @@
-//! The settings of the app: how it looks and speaks. One file; a missing or broken one is the defaults.
+//! The settings of the app: how it looks and speaks, how it syncs by default. One file; a missing or
+//! broken one is the defaults.
 
 use std::io;
 use std::path::PathBuf;
@@ -6,6 +7,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::json_file;
+use crate::sync::{DeletionMode, VersionNaming};
 
 /// The version of the settings file; a newer app migrates an older file by it.
 const FORMAT_VERSION: u32 = 1;
@@ -27,6 +29,10 @@ pub struct Settings {
     pub theme: ThemeMode,
     /// The code of the language of the UI (`en`, `ru`); `None` - the system's. The UI knows which exist.
     pub language: Option<String>,
+    /// Where the deleted and the replaced files go - for the profiles that do not choose.
+    pub deletion: DeletionMode,
+    /// How the files in a versions folder are named.
+    pub version_naming: VersionNaming,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -82,6 +88,8 @@ mod tests {
         let settings = store(&dir).load();
         assert_eq!(settings.theme, ThemeMode::Dark);
         assert_eq!(settings.language, None);
+        assert_eq!(settings.deletion, DeletionMode::Trash);
+        assert_eq!(settings.version_naming, VersionNaming::TimestampFolder);
     }
 
     #[test]
@@ -90,6 +98,8 @@ mod tests {
         let settings = Settings {
             theme: ThemeMode::System,
             language: Some("ru".into()),
+            deletion: DeletionMode::Versioning,
+            version_naming: VersionNaming::TimestampFile,
         };
 
         store(&dir).save(&settings).unwrap();
@@ -112,7 +122,7 @@ mod tests {
             store(&dir).load(),
             Settings {
                 theme: ThemeMode::Light,
-                language: None
+                ..Settings::default()
             }
         );
     }

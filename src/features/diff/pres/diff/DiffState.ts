@@ -12,8 +12,8 @@ export type DiffStatus =
   | { type: "building"; scanned: number }
   /** `run` - the build of the core: the tree is made anew for each one. */
   | { type: "ready"; root: DiffNode; run: number; totals: SyncTotals }
-  /** The tree stays shown, its checkboxes wait. */
-  | { type: "syncing"; root: DiffNode; run: number; progress: SyncProgress }
+  /** The tree stays shown, its checkboxes wait; `root` is `null` - synced without showing the tree. */
+  | { type: "syncing"; root: DiffNode | null; run: number; progress: SyncProgress }
   | { type: "failed"; kind: DiffFailureKind; path: string | null };
 
 /** The failures of the last sync; the folders changed since the diff - the sync did not start. */
@@ -21,6 +21,8 @@ export type DiffDialog = { type: "failures"; failures: SyncFailure[] } | { type:
 
 export interface DiffState {
   status: DiffStatus;
+  /** The differences are shown before the sync; off - the button scans and syncs at once. */
+  showDiff: boolean;
   /** The unchanged files and folders are shown too. */
   showAll: boolean;
   /** The checkboxes of the loaded nodes by id, as the core sent them - updated by every toggle. */
@@ -34,6 +36,7 @@ export interface DiffState {
 
 export const initialDiffState: DiffState = {
   status: { type: "loading" },
+  showDiff: true,
   showAll: false,
   checks: {},
   toggling: false,

@@ -11,7 +11,8 @@ import type { DiffState } from "./DiffState";
 
 /**
  * The button of the card, in two states: «Show differences», and once they are shown - «Sync», with the
- * differences built anew next to it. While either works - its progress and the cancel.
+ * differences built anew next to it. With the differences off - «Sync» at once: the scan and the sync in
+ * one go. While either works - its progress and the cancel.
  */
 export function DiffButton({ state, processor }: { state: DiffState; processor: DiffProcessor }) {
   const { t } = useTranslation(["diff", "common"]);
@@ -67,13 +68,20 @@ export function DiffButton({ state, processor }: { state: DiffState; processor: 
     );
   }
 
+  // The kept diff is asked for: a build now would replace it
+  const disabled = status.type === "loading";
+
+  if (!state.showDiff) {
+    return (
+      <Button className="w-full" disabled={disabled} onClick={() => void processor.syncDirectly()}>
+        <FolderSync />
+        {t("sync")}
+      </Button>
+    );
+  }
+
   return (
-    <Button
-      className="w-full"
-      // The kept diff is asked for: a build now would replace it
-      disabled={status.type === "loading"}
-      onClick={() => void processor.build()}
-    >
+    <Button className="w-full" disabled={disabled} onClick={() => void processor.build()}>
       <GitCompareArrows />
       {t("show_differences")}
     </Button>

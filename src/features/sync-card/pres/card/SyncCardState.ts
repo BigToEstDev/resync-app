@@ -1,5 +1,5 @@
 import type { SyncCardFailureKind } from "../../domain/SyncCardFailure";
-import type { FolderSide, SyncPair } from "../../domain/SyncPair";
+import { EMPTY_PAIR, type FolderSide, type SyncPair } from "../../domain/SyncPair";
 
 /** `pairChanged` - the folders or the direction were saved changed: what was compared is no longer it. */
 export type SyncCardEffect = { type: "pairChanged" };
@@ -17,13 +17,16 @@ export interface SyncCardState {
   picking: FolderSide | null;
   /** A change is being saved: the controls wait. */
   saving: boolean;
+  /** The differences are asked to be off: the confirmation is open. */
+  confirmingNoDiff: boolean;
   error: SyncCardError | null;
 }
 
 export const initialSyncCardState: SyncCardState = {
   status: "loading",
-  pair: { source: null, destination: null, direction: "oneWay" },
+  pair: EMPTY_PAIR,
   picking: null,
   saving: false,
+  confirmingNoDiff: false,
   error: null,
 };

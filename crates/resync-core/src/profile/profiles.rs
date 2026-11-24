@@ -62,7 +62,7 @@ impl<S: Store<Profile>> Profiles<S> {
         Ok(profile)
     }
 
-    /// Replaces the folders and the direction of a profile; a pair that may not be synced is not saved.
+    /// Replaces the folders, the direction and how the sync goes of a profile; a pair that may not be synced is not saved.
     pub fn update_sync(&self, id: ProfileId, sync: SyncPair) -> Result<Profile, ProfileError> {
         sync.validate()?;
         let mut profile = self.store.load(id)?;
@@ -237,6 +237,7 @@ mod tests {
             source: Some("/data/docs".into()),
             destination: Some("/backup/docs".into()),
             direction: crate::profile::SyncDirection::TwoWay,
+            show_diff: false,
         };
 
         let updated = profiles.update_sync(docs.id, sync.clone()).unwrap();

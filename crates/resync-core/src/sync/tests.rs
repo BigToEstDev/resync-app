@@ -40,6 +40,7 @@ impl Fixture {
             source: Some(self.source.clone()),
             destination: Some(self.destination.clone()),
             direction: SyncDirection::OneWay,
+            show_diff: true,
         };
         build(
             &pair,

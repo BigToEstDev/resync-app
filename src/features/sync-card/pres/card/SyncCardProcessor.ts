@@ -9,14 +9,16 @@ import {
   swapped,
   toggledDirection,
   withFolder,
+  withShowDiff,
   type FolderSide,
   type SyncPair,
 } from "../../domain/SyncPair";
 import { initialSyncCardState, type SyncCardEffect, type SyncCardState } from "./SyncCardState";
 
 /**
- * The card of one profile: its two folders and the way between them. Every change is saved at once and
- * shown as the core saved it; a refused one leaves the card as it was, with the reason.
+ * The card of one profile: its two folders, the way between them and whether the differences are shown
+ * before the sync. Every change is saved at once and shown as the core saved it; a refused one leaves the
+ * card as it was, with the reason.
  */
 export class SyncCardProcessor implements Processor<SyncCardState, SyncCardEffect> {
   readonly container = new ScreenContainer<SyncCardState, SyncCardEffect>(initialSyncCardState);
@@ -73,6 +75,31 @@ export class SyncCardProcessor implements Processor<SyncCardState, SyncCardEffec
   swap(): Promise<void> {
     if (!this.idle()) return Promise.resolve();
     return this.save(swapped(this.container.state.pair), null);
+  }
+
+  /**
+   * Shows the differences before the sync again, or asks first to stop showing them. The diff already
+   * shown stays: the sync goes by it.
+   */
+  toggleShowDiff(): Promise<void> {
+    if (!this.idle()) return Promise.resolve();
+    const { pair } = this.container.state;
+    if (pair.showDiff) {
+      this.container.reduce((s) => ({ ...s, confirmingNoDiff: true }));
+      return Promise.resolve();
+    }
+    return this.save(withShowDiff(pair, true), null);
+  }
+
+  confirmNoDiff(): Promise<void> {
+    if (!this.container.state.confirmingNoDiff) return Promise.resolve();
+    this.container.reduce((s) => ({ ...s, confirmingNoDiff: false }));
+    if (!this.idle()) return Promise.resolve();
+    return this.save(withShowDiff(this.container.state.pair, false), null);
+  }
+
+  cancelNoDiff(): void {
+    this.container.reduce((s) => ({ ...s, confirmingNoDiff: false }));
   }
 
   private idle(): boolean {

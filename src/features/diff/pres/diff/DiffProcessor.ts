@@ -1,9 +1,14 @@
 import type { SyncActivity } from "@/core/activity/SyncActivity";
 import type { ErrorLog } from "@/core/log/ErrorLog";
-import { ScreenContainer, type NoEffect, type Processor } from "@/core/mvi/ScreenContainer";
+import {
+  ScreenContainer,
+  type LaunchScope,
+  type NoEffect,
+  type Processor,
+} from "@/core/mvi/ScreenContainer";
 
 import { diffFailureOf } from "../../domain/DiffFailure";
-import type { CheckState, DiffNode, Toggled } from "../../domain/DiffNode";
+import type { CheckState, DiffNode, DiffReady, Toggled } from "../../domain/DiffNode";
 import type { DiffRepository } from "../../domain/DiffRepository";
 import type { DiffView, DiffViewStore } from "../../domain/DiffViewStore";
 import { NO_SYNC_PROGRESS } from "../../domain/SyncReport";
@@ -76,8 +81,44 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
     });
   }
 
+  /** Whether the differences are shown before the sync - as the card of the profile has it. */
+  setShowDiff(showDiff: boolean): void {
+    if (this.container.state.showDiff === showDiff) return;
+    this.container.reduce((s) => ({ ...s, showDiff }));
+  }
+
   /** Scans the folders anew; ignored while the kept diff is asked for, a build or a sync is on. */
   build(): Promise<void> {
+    return this.scan(async (scope, { root, run, totals }) => {
+      this.updateView({ run, expanded: [], scrollTop: 0 });
+      this.parents.clear();
+      scope.reduce((s) => ({
+        ...s,
+        status: { type: "ready", root, run, totals },
+        checks: { [root.id]: root.check },
+      }));
+    });
+  }
+
+  /**
+   * Scans the folders and syncs all that differs at once, the tree not shown; the cancel works on both.
+   * Nothing differs - the diff is forgotten, nothing is synced.
+   */
+  syncDirectly(): Promise<void> {
+    return this.scan(async (scope, { run, totals }) => {
+      if (totals.items > 0) {
+        await this.runSync(scope, null, run);
+        return;
+      }
+      await this.reset();
+      scope.reduce((s) => ({ ...s, lastSync: { done: 0, failures: [], cancelled: false } }));
+    });
+  }
+
+  /** The scan of `build` and `syncDirectly`; `then` - what is done with the diff while still current. */
+  private scan(
+    then: (scope: LaunchScope<DiffState, NoEffect>, ready: DiffReady) => Promise<void>,
+  ): Promise<void> {
     const { type } = this.container.state.status;
     if (type === "loading" || type === "building" || type === "syncing") return Promise.resolve();
     const request = ++this.request;
@@ -90,18 +131,11 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
       dialog: null,
     }));
     return this.container.launch(async (scope) => {
+      let ready: DiffReady;
       try {
-        const { root, run, totals } = await this.repository.build(this.profileId, (scanned) => {
+        ready = await this.repository.build(this.profileId, (scanned) => {
           if (isCurrent()) scope.reduce((s) => ({ ...s, status: { type: "building", scanned } }));
         });
-        if (!isCurrent()) return;
-        this.updateView({ run, expanded: [], scrollTop: 0 });
-        this.parents.clear();
-        scope.reduce((s) => ({
-          ...s,
-          status: { type: "ready", root, run, totals },
-          checks: { [root.id]: root.check },
-        }));
       } catch (error) {
         if (!isCurrent()) return;
         const { kind, path } = diffFailureOf(error);
@@ -110,7 +144,9 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
           ...s,
           status: kind === "cancelled" ? { type: "idle" } : { type: "failed", kind, path },
         }));
+        return;
       }
+      if (isCurrent()) await then(scope, ready);
     });
   }
 
@@ -175,45 +211,51 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
     const { status } = this.container.state;
     if (status.type !== "ready" || !this.canSync()) return Promise.resolve();
     const { root, run } = status;
+    return this.container.launch((scope) => this.runSync(scope, root, run));
+  }
+
+  /** Syncs the diff `run`; `root` - the tree shown meanwhile, `null` - none. */
+  private async runSync(
+    scope: LaunchScope<DiffState, NoEffect>,
+    root: DiffNode | null,
+    run: number,
+  ): Promise<void> {
     const request = ++this.request;
 
     this.activity.begin(this.profileId);
-    this.container.reduce((s) => ({
+    scope.reduce((s) => ({
       ...s,
       status: { type: "syncing", root, run, progress: NO_SYNC_PROGRESS },
     }));
-    return this.container.launch(async (scope) => {
-      try {
-        const report = await this.syncs.run(this.profileId, run, (progress) => {
-          if (request !== this.request) return;
-          scope.reduce((s) =>
-            s.status.type === "syncing" ? { ...s, status: { ...s.status, progress } } : s,
-          );
-        });
-        this.forgetTree();
-        scope.reduce((s) => ({
-          ...s,
-          status: { type: "idle" },
-          checks: {},
-          lastSync: report,
-          dialog:
-            report.failures.length > 0 ? { type: "failures", failures: report.failures } : null,
-        }));
-      } catch (error) {
-        this.forgetTree();
-        const { kind, path } = diffFailureOf(error);
-        if (kind === "unexpected") this.errorLog.unexpected("diff.sync", error);
-        scope.reduce((s) => ({
-          ...s,
-          checks: {},
-          ...(kind === "diffOutdated"
-            ? { status: { type: "idle" }, dialog: { type: "outdated" } }
-            : { status: { type: "failed", kind, path } }),
-        }));
-      } finally {
-        this.activity.end(this.profileId);
-      }
-    });
+    try {
+      const report = await this.syncs.run(this.profileId, run, (progress) => {
+        if (request !== this.request) return;
+        scope.reduce((s) =>
+          s.status.type === "syncing" ? { ...s, status: { ...s.status, progress } } : s,
+        );
+      });
+      this.forgetTree();
+      scope.reduce((s) => ({
+        ...s,
+        status: { type: "idle" },
+        checks: {},
+        lastSync: report,
+        dialog: report.failures.length > 0 ? { type: "failures", failures: report.failures } : null,
+      }));
+    } catch (error) {
+      this.forgetTree();
+      const { kind, path } = diffFailureOf(error);
+      if (kind === "unexpected") this.errorLog.unexpected("diff.sync", error);
+      scope.reduce((s) => ({
+        ...s,
+        checks: {},
+        ...(kind === "diffOutdated"
+          ? { status: { type: "idle" }, dialog: { type: "outdated" } }
+          : { status: { type: "failed", kind, path } }),
+      }));
+    } finally {
+      this.activity.end(this.profileId);
+    }
   }
 
   /** Stops the sync before its next step; what was done stays done. */

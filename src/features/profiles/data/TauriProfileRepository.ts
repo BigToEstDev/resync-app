@@ -1,3 +1,5 @@
+import type { DeletionMode } from "@/core/sync/Deletion";
+
 import type { Profile } from "../domain/Profile";
 import type { ProfileRepository } from "../domain/ProfileRepository";
 import { profileCommand as call } from "./profileCommand";
@@ -31,5 +33,9 @@ export class TauriProfileRepository implements ProfileRepository {
 
   setActive(presetId: string, id: string | null): Promise<void> {
     return call("profiles_set_active", { presetId, id });
+  }
+
+  setDeletionOfAll(deletion: DeletionMode): Promise<void> {
+    return call("profiles_set_deletion", { deletion });
   }
 }

@@ -29,6 +29,8 @@ class FakeRepository implements ProfileRepository {
   order: string[] = [];
   private nextId = 100;
 
+  setDeletionOfAll = async () => {};
+
   reorder = async (presetId: string, ids: string[]) => {
     ownPreset(presetId);
     if (this.failReorder) throw new ProfileFailure("unexpected");

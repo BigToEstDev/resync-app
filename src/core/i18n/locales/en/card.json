@@ -15,5 +15,8 @@
 
   "error_same_path": "The source and the destination are the same folder",
   "error_nested_path": "One folder is inside the other",
+  "versions_label": "Versions folder",
+  "error_versions_same_path": "The versions folder is the source or the destination",
+  "error_versions_nested_path": "The versions folder and the source or the destination are inside one another",
   "error_not_found": "This profile no longer exists"
 }

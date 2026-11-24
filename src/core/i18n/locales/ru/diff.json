@@ -18,6 +18,10 @@
   "error_source_missing": "Папка-источник не существует",
   "error_source_not_folder": "Источник — не папка",
   "error_destination_not_folder": "Назначение — не папка",
+  "error_destination_missing": "Папка назначения не существует",
+  "error_versions_not_chosen": "Выберите папку версий",
+  "error_versions_missing": "Папка версий не существует",
+  "error_versions_not_folder": "Папка версий — не папка",
   "error_folder_unreadable": "Не удалось прочитать папку {{path}}",
 
   "sync": "Синхронизировать",
@@ -37,6 +41,5 @@
   "outdated_description": "После показа отличий папки изменились, поэтому синхронизация не запускалась. Покажите отличия заново.",
 
   "error_diff_stale": "Отличия устарели. Покажите их заново",
-  "error_sync_busy": "Профиль сейчас синхронизируется",
-  "error_destination_unavailable": "Не удалось создать папку назначения {{path}}"
+  "error_sync_busy": "Профиль сейчас синхронизируется"
 }

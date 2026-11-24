@@ -1,7 +1,10 @@
+import { LoaderCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { cn } from "@/lib/utils";
 import {
   DELETION_MODES,
   VERSION_NAMINGS,
@@ -9,10 +12,10 @@ import {
   type VersionNaming,
 } from "@/core/sync/Deletion";
 
-import type { AppSettings } from "../../domain/AppSettings";
-import { PermanentDialog } from "./PermanentDialog";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { SettingCard } from "./SettingCard";
 import type { SettingsProcessor } from "./SettingsProcessor";
+import type { ApplyStatus, SettingsState } from "./SettingsState";
 
 const DELETION_KEYS = {
   permanent: { title: "deletion_permanent", hint: "deletion_permanent_hint" },
@@ -28,18 +31,18 @@ const NAMING_KEYS = {
 
 /**
  * How the sync works: the files are compared by their time and size - the only way there is (docs:
- * plan/steps/arc/step_4.md, П 1); where the deleted and the replaced files go, how the versions are named.
+ * plan/steps/arc/step_4.md, П 1); where the deleted and the replaced files go - for new profiles, or for
+ * all of them at once - and how the versions are named.
  */
 export function SyncSection({
-  settings,
-  confirmingPermanent,
+  state,
   processor,
 }: {
-  settings: AppSettings;
-  confirmingPermanent: boolean;
+  state: SettingsState;
   processor: SettingsProcessor;
 }) {
   const { t } = useTranslation("settings");
+  const { settings } = state;
 
   return (
     <div className="grid gap-3">
@@ -50,17 +53,24 @@ export function SyncSection({
       </SettingCard>
 
       <SettingCard title={t("deletion_title")} description={t("deletion_description")} stacked>
-        <Choices
-          name="deletion"
-          label={t("deletion_title")}
-          value={settings.deletion}
-          options={DELETION_MODES.map((mode) => ({
-            value: mode,
-            title: t(DELETION_KEYS[mode].title),
-            hint: t(DELETION_KEYS[mode].hint),
-          }))}
-          onChange={(mode) => void processor.changeDeletion(mode)}
-        />
+        <div className="grid gap-4">
+          <Choices
+            name="deletion"
+            label={t("deletion_title")}
+            value={settings.deletion}
+            options={DELETION_MODES.map((mode) => ({
+              value: mode,
+              title: t(DELETION_KEYS[mode].title),
+              hint: t(DELETION_KEYS[mode].hint),
+            }))}
+            onChange={(mode) => void processor.changeDeletion(mode)}
+          />
+          <ApplyToAll
+            apply={state.apply}
+            locked={state.locked}
+            onApply={() => processor.askApplyToAll()}
+          />
+        </div>
       </SettingCard>
 
       {/* The naming is of no use without the versions folder: shown only with it, sliding in */}
@@ -82,11 +92,59 @@ export function SyncSection({
         </div>
       )}
 
-      <PermanentDialog
-        open={confirmingPermanent}
+      <ConfirmDialog
+        open={state.confirmingPermanent}
+        title={t("permanent_title")}
+        description={t("permanent_description")}
         onConfirm={() => void processor.confirmPermanent()}
         onClose={() => processor.cancelPermanent()}
       />
+      <ConfirmDialog
+        open={state.apply.type === "confirming"}
+        title={t("apply_all_title")}
+        description={t("apply_all_description", {
+          mode: t(DELETION_KEYS[settings.deletion].title),
+        })}
+        onConfirm={() => void processor.confirmApplyToAll()}
+        onClose={() => processor.cancelApplyToAll()}
+      />
+    </div>
+  );
+}
+
+/** Gives every profile the chosen mode; how it ended - next to it. Waits while a profile is synced. */
+function ApplyToAll({
+  apply,
+  locked,
+  onApply,
+}: {
+  apply: ApplyStatus;
+  locked: boolean;
+  onApply: () => void;
+}) {
+  const { t } = useTranslation("settings");
+  const applying = apply.type === "applying";
+  const result =
+    apply.type === "done"
+      ? { text: t("apply_all_done"), className: "text-muted-foreground" }
+      : apply.type === "failed"
+        ? {
+            text: t(apply.busy ? "apply_all_busy" : "apply_all_failed"),
+            className: "text-destructive",
+          }
+        : null;
+
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Button variant="outline" size="sm" disabled={locked || applying} onClick={onApply}>
+        {applying && <LoaderCircle className="animate-spin" />}
+        {t("apply_all")}
+      </Button>
+      {locked ? (
+        <span className="text-sm text-muted-foreground">{t("apply_all_busy")}</span>
+      ) : (
+        result && <span className={cn("text-sm", result.className)}>{result.text}</span>
+      )}
     </div>
   );
 }

@@ -6,11 +6,13 @@ import { useAppContainer } from "@/app/AppContainerContext";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProcessor } from "@/core/mvi/useProcessor";
+import { DELETION_MODES, type DeletionMode } from "@/core/sync/Deletion";
 import { useDelayedFlag } from "@/hooks/useDelayedFlag";
 
-import type { FolderSide } from "../../domain/SyncPair";
+import { foldersChosen, type CardFolder } from "../../domain/SyncPair";
 import { failureText } from "./failureText";
 import { FolderField } from "./FolderField";
 import { NoDiffDialog } from "./NoDiffDialog";
@@ -21,16 +23,29 @@ import type { SyncCardState } from "./SyncCardState";
 /** A save quicker than this shows no busy look: the controls do not blink. */
 const BUSY_LOOK_DELAY_MS = 300;
 
+/** The names of the modes - the same as in the settings. */
+const DELETION_KEYS = {
+  permanent: "settings:deletion_permanent",
+  trash: "settings:deletion_trash",
+  versioning: "settings:deletion_versioning",
+} as const satisfies Record<DeletionMode, string>;
+
+const FOLDER_LABELS = {
+  source: "source_label",
+  destination: "destination_label",
+  versions: "versions_label",
+} as const satisfies Record<CardFolder, string>;
+
 /**
  * The card of a profile (section 3): the source and the destination one over the other, the direction in
- * the middle between them, the swap on the right; under them - the options of the sync. Made anew for
- * every profile (`key`).
+ * the middle between them, the swap on the right; under them - the options of the sync: the differences,
+ * where the deleted files go and the versions folder. Made anew for every profile (`key`).
  *
  * `title` - over the folders, the card does not know what (the name of the profile); `onPairChanged` -
  * the folders or the direction were saved changed; `onShowDiffChanged` - whether the differences are
  * shown before the sync, once loaded and on each change; `onBlockedChanged` - whether the profile may not
- * be scanned or synced now: not loaded, a folder not chosen, an error shown; `disabled` - nothing of the
- * sync may change now.
+ * be scanned or synced now: not loaded, a folder not chosen (the versions folder too, when used), an error
+ * shown; `disabled` - nothing of the sync may change now.
  */
 export function SyncCard({ title, ...props }: { title?: ReactNode } & CardBodyProps) {
   return (
@@ -56,10 +71,10 @@ function CardBody({
   onShowDiffChanged,
   onBlockedChanged,
 }: CardBodyProps) {
-  const { t } = useTranslation(["card", "common"]);
-  const { syncCard, folderPicker, errorLog } = useAppContainer();
+  const { t } = useTranslation(["card", "common", "settings"]);
+  const { syncCard, folderPicker, profileChanges, errorLog } = useAppContainer();
   const [state, processor] = useProcessor(
-    () => new SyncCardProcessor(profileId, syncCard, folderPicker, errorLog),
+    () => new SyncCardProcessor(profileId, syncCard, folderPicker, profileChanges, errorLog),
     (effect) => {
       if (effect.type === "pairChanged") onPairChanged?.();
     },
@@ -72,7 +87,7 @@ function CardBody({
   useEffect(() => {
     if (loaded) onShowDiffChanged?.(showDiff);
   }, [loaded, showDiff, onShowDiffChanged]);
-  const blocked = !loaded || state.error !== null || !state.pair.source || !state.pair.destination;
+  const blocked = !loaded || state.error !== null || !foldersChosen(state.pair);
   useEffect(() => {
     onBlockedChanged?.(blocked);
   }, [blocked, onBlockedChanged]);
@@ -90,18 +105,18 @@ function CardBody({
     );
   }
 
-  const errorOf = (side: FolderSide | null) =>
-    state.error && state.error.side === side ? failureText(t, state.error.kind) : null;
-  const field = (side: FolderSide) => (
+  const errorOf = (field: CardFolder | null) =>
+    state.error && state.error.field === field ? failureText(t, state.error.kind) : null;
+  const field = (folder: CardFolder) => (
     <FolderField
-      id={`folder-${side}`}
-      label={t(side === "source" ? "source_label" : "destination_label")}
-      path={state.pair[side]}
+      id={`folder-${folder}`}
+      label={t(FOLDER_LABELS[folder])}
+      path={state.pair[folder]}
       placeholder={t("folder_placeholder")}
-      error={errorOf(side)}
-      busy={state.picking === side}
+      error={errorOf(folder)}
+      busy={state.picking === folder}
       disabled={busy}
-      onPick={() => void processor.pickFolder(side)}
+      onPick={() => void processor.pickFolder(folder)}
     />
   );
 
@@ -122,6 +137,33 @@ function CardBody({
           {t("show_diff_label")}
         </Label>
       </div>
+      <div className="grid gap-2 pt-2">
+        <span className="text-xs tracking-widest text-muted-foreground uppercase">
+          {t("settings:deletion_title")}
+        </span>
+        <RadioGroup
+          value={state.pair.deletion}
+          aria-label={t("settings:deletion_title")}
+          disabled={busy}
+          className="gap-2"
+          onValueChange={(mode) => void processor.setDeletion(mode as DeletionMode)}
+        >
+          {DELETION_MODES.map((mode) => (
+            <div key={mode} className="flex items-center gap-2">
+              <RadioGroupItem id={`deletion-${profileId}-${mode}`} value={mode} />
+              <Label htmlFor={`deletion-${profileId}-${mode}`} className="text-sm font-normal">
+                {t(DELETION_KEYS[mode])}
+              </Label>
+            </div>
+          ))}
+        </RadioGroup>
+      </div>
+      {/* The versions folder only with its mode, sliding in */}
+      {state.pair.deletion === "versioning" && (
+        <div className="animate-in duration-200 fade-in slide-in-from-top-2">
+          {field("versions")}
+        </div>
+      )}
       <NoDiffDialog
         open={state.confirmingNoDiff}
         onConfirm={() => void processor.confirmNoDiff()}

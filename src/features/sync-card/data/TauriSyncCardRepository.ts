@@ -4,7 +4,13 @@ import { SyncCardFailure, type SyncCardFailureKind } from "../domain/SyncCardFai
 import type { SyncCardRepository } from "../domain/SyncCardRepository";
 import type { SyncPair } from "../domain/SyncPair";
 
-const KNOWN_KINDS: readonly SyncCardFailureKind[] = ["samePath", "nestedPath", "notFound"];
+const KNOWN_KINDS: readonly SyncCardFailureKind[] = [
+  "samePath",
+  "nestedPath",
+  "versionsSamePath",
+  "versionsNestedPath",
+  "notFound",
+];
 
 /** The profile as the core sends it; the card needs only its pair. */
 interface ProfileDto {
@@ -19,7 +25,7 @@ function call<T>(command: string, args: Record<string, unknown>): Promise<T> {
   );
 }
 
-/** The pair of a profile through `profile_get` / `profile_update_sync`. */
+/** The pair of a profile through `profile_get` / `profile_update_sync` - as the core has it, field for field. */
 export class TauriSyncCardRepository implements SyncCardRepository {
   async get(profileId: string): Promise<SyncPair> {
     const profile = await call<ProfileDto>("profile_get", { id: profileId });

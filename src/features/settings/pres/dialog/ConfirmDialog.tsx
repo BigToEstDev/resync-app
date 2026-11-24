@@ -11,28 +11,32 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-/** The confirmation of deleting the files of a sync for good. */
-export function PermanentDialog({
+/** A confirmation of a setting: what it does, «Confirm» / «Cancel». */
+export function ConfirmDialog({
   open,
+  title,
+  description,
   onConfirm,
   onClose,
 }: {
   open: boolean;
+  title: string;
+  description: string;
   onConfirm: () => void;
   onClose: () => void;
 }) {
-  const { t } = useTranslation(["settings", "common"]);
+  const { t } = useTranslation("common");
 
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{t("permanent_title")}</AlertDialogTitle>
-          <AlertDialogDescription>{t("permanent_description")}</AlertDialogDescription>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>{t("common:action_cancel")}</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm}>{t("common:action_confirm")}</AlertDialogAction>
+          <AlertDialogCancel>{t("action_cancel")}</AlertDialogCancel>
+          <AlertDialogAction onClick={onConfirm}>{t("action_confirm")}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

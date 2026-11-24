@@ -19,6 +19,8 @@ export interface SyncCardState {
   saving: boolean;
   /** The differences are asked to be off: the confirmation is open. */
   confirmingNoDiff: boolean;
+  /** «Delete for good» is asked for: the confirmation is open. */
+  confirmingPermanent: boolean;
   error: SyncCardError | null;
 }
 
@@ -28,5 +30,6 @@ export const initialSyncCardState: SyncCardState = {
   picking: null,
   saving: false,
   confirmingNoDiff: false,
+  confirmingPermanent: false,
   error: null,
 };

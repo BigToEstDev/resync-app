@@ -189,10 +189,10 @@ describe("SyncCardProcessor", () => {
     const effects: unknown[] = [];
     processor.container.subscribe((effect) => effects.push(effect));
 
-    await processor.setDeletion("permanent");
-    await processor.setDeletion("permanent");
+    await processor.setDeletion("versioning");
+    await processor.setDeletion("versioning");
 
-    expect(processor.container.state.pair.deletion).toBe("permanent");
+    expect(processor.container.state.pair.deletion).toBe("versioning");
     expect(repository.saved).toHaveLength(1);
     expect(effects).toEqual([]);
   });
@@ -258,5 +258,36 @@ describe("SyncCardProcessor", () => {
     changes.notify();
     await Promise.resolve();
     expect(processor.container.state.pair.deletion).toBe("versioning");
+  });
+
+  it("asks before the files are deleted for good; a cancel keeps the mode", async () => {
+    const repository = new FakeRepository({ ...EMPTY_PAIR, source: "/a", destination: "/b" });
+    const { processor } = await started(repository);
+
+    await processor.setDeletion("permanent");
+    expect(processor.container.state.confirmingPermanent).toBe(true);
+    expect(repository.saved).toEqual([]);
+
+    processor.cancelPermanent();
+    expect(processor.container.state).toMatchObject({
+      confirmingPermanent: false,
+      pair: { deletion: "trash" },
+    });
+    await processor.confirmPermanent();
+    expect(repository.saved).toEqual([]);
+  });
+
+  it("saves «for good» once confirmed", async () => {
+    const repository = new FakeRepository({ ...EMPTY_PAIR, source: "/a", destination: "/b" });
+    const { processor } = await started(repository);
+
+    await processor.setDeletion("permanent");
+    await processor.confirmPermanent();
+
+    expect(processor.container.state).toMatchObject({
+      confirmingPermanent: false,
+      pair: { deletion: "permanent" },
+    });
+    expect(repository.saved).toHaveLength(1);
   });
 });

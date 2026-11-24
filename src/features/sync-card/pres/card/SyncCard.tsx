@@ -15,7 +15,7 @@ import { useDelayedFlag } from "@/hooks/useDelayedFlag";
 import { foldersChosen, type CardFolder } from "../../domain/SyncPair";
 import { failureText } from "./failureText";
 import { FolderField } from "./FolderField";
-import { NoDiffDialog } from "./NoDiffDialog";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { RoundIconButton } from "./RoundIconButton";
 import { SyncCardProcessor } from "./SyncCardProcessor";
 import type { SyncCardState } from "./SyncCardState";
@@ -164,10 +164,19 @@ function CardBody({
           {field("versions")}
         </div>
       )}
-      <NoDiffDialog
+      <ConfirmDialog
         open={state.confirmingNoDiff}
+        title={t("no_diff_title")}
+        description={t("no_diff_description")}
         onConfirm={() => void processor.confirmNoDiff()}
         onClose={() => processor.cancelNoDiff()}
+      />
+      <ConfirmDialog
+        open={state.confirmingPermanent}
+        title={t("settings:permanent_title")}
+        description={t("settings:permanent_description")}
+        onConfirm={() => void processor.confirmPermanent()}
+        onClose={() => processor.cancelPermanent()}
       />
     </div>
   );

@@ -11,28 +11,32 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-/** The confirmation of syncing without showing the differences first. */
-export function NoDiffDialog({
+/** A confirmation of an option of the card: what it does, «Confirm» / «Cancel». */
+export function ConfirmDialog({
   open,
+  title,
+  description,
   onConfirm,
   onClose,
 }: {
   open: boolean;
+  title: string;
+  description: string;
   onConfirm: () => void;
   onClose: () => void;
 }) {
-  const { t } = useTranslation(["card", "common"]);
+  const { t } = useTranslation("common");
 
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{t("no_diff_title")}</AlertDialogTitle>
-          <AlertDialogDescription>{t("no_diff_description")}</AlertDialogDescription>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>{t("common:action_cancel")}</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm}>{t("common:action_confirm")}</AlertDialogAction>
+          <AlertDialogCancel>{t("action_cancel")}</AlertDialogCancel>
+          <AlertDialogAction onClick={onConfirm}>{t("action_confirm")}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

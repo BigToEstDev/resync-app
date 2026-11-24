@@ -116,9 +116,31 @@ export class SyncCardProcessor implements Processor<SyncCardState, SyncCardEffec
     this.container.reduce((s) => ({ ...s, confirmingNoDiff: false }));
   }
 
-  /** Where the deleted files of the profile go; the versions folder is kept for when it is chosen again. */
+  /**
+   * Where the deleted files of the profile go; «for good» - only once confirmed. The versions folder is
+   * kept for when it is chosen again.
+   */
   setDeletion(deletion: DeletionMode): Promise<void> {
     if (!this.idle() || this.container.state.pair.deletion === deletion) return Promise.resolve();
+    if (deletion === "permanent") {
+      this.container.reduce((s) => ({ ...s, confirmingPermanent: true }));
+      return Promise.resolve();
+    }
+    return this.saveDeletion(deletion);
+  }
+
+  confirmPermanent(): Promise<void> {
+    if (!this.container.state.confirmingPermanent) return Promise.resolve();
+    this.container.reduce((s) => ({ ...s, confirmingPermanent: false }));
+    if (!this.idle()) return Promise.resolve();
+    return this.saveDeletion("permanent");
+  }
+
+  cancelPermanent(): void {
+    this.container.reduce((s) => ({ ...s, confirmingPermanent: false }));
+  }
+
+  private saveDeletion(deletion: DeletionMode): Promise<void> {
     // A refusal is about the versions folder: the only mode that checks a folder
     return this.save(withDeletion(this.container.state.pair, deletion), "versions");
   }

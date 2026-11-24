@@ -63,19 +63,24 @@ export function SyncSection({
         />
       </SettingCard>
 
-      <SettingCard title={t("naming_title")} description={t("naming_description")} stacked>
-        <Choices
-          name="naming"
-          label={t("naming_title")}
-          value={settings.versionNaming}
-          options={VERSION_NAMINGS.map((naming) => ({
-            value: naming,
-            title: t(NAMING_KEYS[naming].title),
-            hint: t(NAMING_KEYS[naming].hint),
-          }))}
-          onChange={(versionNaming) => void processor.change({ versionNaming })}
-        />
-      </SettingCard>
+      {/* The naming is of no use without the versions folder: shown only with it, sliding in */}
+      {settings.deletion === "versioning" && (
+        <div className="animate-in duration-200 fade-in slide-in-from-top-2">
+          <SettingCard title={t("naming_title")} description={t("naming_description")} stacked>
+            <Choices
+              name="naming"
+              label={t("naming_title")}
+              value={settings.versionNaming}
+              options={VERSION_NAMINGS.map((naming) => ({
+                value: naming,
+                title: t(NAMING_KEYS[naming].title),
+                hint: t(NAMING_KEYS[naming].hint),
+              }))}
+              onChange={(versionNaming) => void processor.change({ versionNaming })}
+            />
+          </SettingCard>
+        </div>
+      )}
 
       <PermanentDialog
         open={confirmingPermanent}

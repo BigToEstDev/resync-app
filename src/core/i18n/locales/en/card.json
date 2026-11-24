@@ -6,6 +6,7 @@
   "direction_one_way": "One way: from the source to the destination",
   "direction_two_way": "Both ways",
   "swap": "Swap the source and the destination",
+  "deletion_label": "Deleted and replaced files",
 
   "show_diff_label": "Show the differences before the sync",
   "no_diff_title": "Sync without the differences?",

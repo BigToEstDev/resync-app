@@ -139,11 +139,11 @@ function CardBody({
       </div>
       <div className="grid gap-2 pt-2">
         <span className="text-xs tracking-widest text-muted-foreground uppercase">
-          {t("settings:deletion_title")}
+          {t("deletion_label")}
         </span>
         <RadioGroup
           value={state.pair.deletion}
-          aria-label={t("settings:deletion_title")}
+          aria-label={t("deletion_label")}
           disabled={busy}
           className="gap-2"
           onValueChange={(mode) => void processor.setDeletion(mode as DeletionMode)}

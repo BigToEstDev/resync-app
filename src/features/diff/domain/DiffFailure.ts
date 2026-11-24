@@ -1,27 +1,32 @@
 /** The kinds a command of the diff or the sync fails with - the `kind` of the command error of the core. */
 export const DIFF_FAILURE_KINDS = [
+  // The check before a scan or a sync: a folder of the profile not chosen, gone, not a folder
   "foldersNotChosen",
   "sourceMissing",
   "sourceNotFolder",
+  "destinationMissing",
   "destinationNotFolder",
+  "versionsNotChosen",
+  "versionsMissing",
+  "versionsNotFolder",
   "folderUnreadable",
   "samePath",
   "nestedPath",
+  "versionsSamePath",
+  "versionsNestedPath",
   "notFound",
   "cancelled",
   "diffNotReady",
-  // The sync: another build or other folders, the profile is synced, the folders changed since the diff,
-  // the destination could not be created
+  // The sync: another build or other folders, the profile is synced, the folders changed since the diff
   "diffStale",
   "syncBusy",
   "diffOutdated",
-  "destinationUnavailable",
 ] as const;
 
 /** Why building, reading or syncing a diff failed; `unexpected` - not a failure of the core's. */
 export type DiffFailureKind = (typeof DIFF_FAILURE_KINDS)[number] | "unexpected";
 
-/** `path` - the folder of `folderUnreadable` / `destinationUnavailable`; `cause` - what the command or the bridge failed with, for the log. */
+/** `path` - the folder of `folderUnreadable`; `cause` - what the command or the bridge failed with, for the log. */
 export class DiffFailure extends Error {
   constructor(
     readonly kind: DiffFailureKind,

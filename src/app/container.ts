@@ -1,4 +1,5 @@
 import { MemorySyncActivity, type SyncActivity } from "@/core/activity/SyncActivity";
+import { MemoryChanges, type Changes } from "@/core/changes/Changes";
 import type { FolderPicker } from "@/core/dialog/FolderPicker";
 import { TauriFolderPicker } from "@/core/dialog/TauriFolderPicker";
 import { ConsoleErrorLog, type ErrorLog } from "@/core/log/ErrorLog";
@@ -33,6 +34,8 @@ export interface AppContainer {
   presets: PresetRepository;
   presetChanges: PresetChanges;
   profiles: ProfileRepository;
+  /** The profiles changed elsewhere - the settings gave all of them a mode: the cards read anew. */
+  profileChanges: Changes;
   syncCard: SyncCardRepository;
   settings: SettingsRepository;
   diff: DiffRepository;
@@ -49,6 +52,7 @@ export function createAppContainer(): AppContainer {
     presets: new TauriPresetRepository(),
     presetChanges: new MemoryPresetChanges(),
     profiles: new TauriProfileRepository(),
+    profileChanges: new MemoryChanges(),
     syncCard: new TauriSyncCardRepository(),
     settings: new TauriSettingsRepository(),
     diff: new TauriDiffRepository(),

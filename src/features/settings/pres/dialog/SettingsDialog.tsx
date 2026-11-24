@@ -48,9 +48,17 @@ export function SettingsDialog({
 
 function SettingsPanel() {
   const { t } = useTranslation(["settings", "common"]);
-  const { settings, errorLog } = useAppContainer();
+  const { settings, profiles, profileChanges, syncActivity, errorLog } = useAppContainer();
   const [state, processor] = useProcessor(
-    () => new SettingsProcessor(settings, applySettings, errorLog),
+    () =>
+      new SettingsProcessor(
+        settings,
+        applySettings,
+        profiles,
+        profileChanges,
+        syncActivity,
+        errorLog,
+      ),
   );
 
   return (
@@ -103,8 +111,6 @@ function SectionContent({
 }) {
   const { t } = useTranslation(["settings", "common"]);
 
-  // Read only: needs none of the saved settings
-  if (state.section === "sync") return <SyncSection />;
   // The presets are kept apart from the settings, with their own processor
   if (state.section === "presets") return <PresetsSettingsSection />;
 
@@ -130,10 +136,14 @@ function SectionContent({
 
   return (
     <>
-      <AppearanceSection
-        settings={state.settings}
-        onChange={(patch) => void processor.change(patch)}
-      />
+      {state.section === "sync" ? (
+        <SyncSection state={state} processor={processor} />
+      ) : (
+        <AppearanceSection
+          settings={state.settings}
+          onChange={(patch) => void processor.change(patch)}
+        />
+      )}
       {state.saveFailed && <p className="text-sm text-destructive">{t("save_failed")}</p>}
     </>
   );

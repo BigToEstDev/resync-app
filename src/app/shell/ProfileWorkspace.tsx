@@ -12,7 +12,8 @@ import { Workspace } from "./Workspace";
 /**
  * The workspace of one profile: its card with the button of the diff on the left, the diff on the right.
  * Both share one diff; a change of the folders in the card forgets it, a change of whether the
- * differences are shown does not; the card waits while the diff is built or synced. Made anew for every
+ * differences are shown does not; an error in the card keeps the diff from being built or synced; the
+ * card waits while the diff is built or synced. Made anew for every
  * profile (`key`).
  *
  * `title` - over the card: the name of the profile, from the tabs.
@@ -26,6 +27,7 @@ export function ProfileWorkspace({ profileId, title }: { profileId: string; titl
     (showDiff: boolean) => processor.setShowDiff(showDiff),
     [processor],
   );
+  const setBlocked = useCallback((blocked: boolean) => processor.setBlocked(blocked), [processor]);
 
   return (
     <Workspace
@@ -37,6 +39,7 @@ export function ProfileWorkspace({ profileId, title }: { profileId: string; titl
           disabled={state.status.type === "building" || state.status.type === "syncing"}
           onPairChanged={() => void processor.reset()}
           onShowDiffChanged={setShowDiff}
+          onBlockedChanged={setBlocked}
         />
       }
       cardActions={<DiffButton state={state} processor={processor} />}

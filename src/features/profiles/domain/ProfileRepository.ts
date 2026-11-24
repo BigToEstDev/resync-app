@@ -1,3 +1,5 @@
+import type { DeletionMode } from "@/core/sync/Deletion";
+
 import type { Profile } from "./Profile";
 
 /**
@@ -17,4 +19,6 @@ export interface ProfileRepository {
   /** The id of the tab of the preset active at the last close; may point to a profile deleted since. */
   getActive(presetId: string): Promise<string | null>;
   setActive(presetId: string, id: string | null): Promise<void>;
+  /** Every profile of every preset gets the mode of the deleted files; `syncBusy` while one is synced. */
+  setDeletionOfAll(deletion: DeletionMode): Promise<void>;
 }

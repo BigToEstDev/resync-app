@@ -1,5 +1,6 @@
 use super::store::Store;
 use super::{Preset, PresetId, Profile, ProfileError, ProfileId, ProfileName, Profiles, arrange};
+use crate::sync::DeletionMode;
 
 /// The most presets the app keeps.
 pub const MAX_PRESETS: usize = 12;
@@ -84,13 +85,15 @@ impl<P: Store<Preset>, S: Store<Profile>> Presets<P, S> {
         Ok(arrange(self.profiles.list(id)?, &preset.tab_order))
     }
 
+    /// A new profile in the preset; `deletion` - the mode of the settings, the profile's from now on.
     pub fn create_profile(
         &self,
         preset: PresetId,
         raw_name: &str,
+        deletion: DeletionMode,
     ) -> Result<Profile, ProfileError> {
         self.store.load(preset)?;
-        self.profiles.create(preset, raw_name)
+        self.profiles.create(preset, raw_name, deletion)
     }
 
     /// Remembers the order of the tabs of the preset - the ids of its profiles.
@@ -189,8 +192,12 @@ mod tests {
         let presets = presets();
         let work = presets.create("Work").unwrap();
         let home = presets.create("Home").unwrap();
-        presets.create_profile(work.id, "Docs").unwrap();
-        let music = presets.create_profile(home.id, "Music").unwrap();
+        presets
+            .create_profile(work.id, "Docs", DeletionMode::Trash)
+            .unwrap();
+        let music = presets
+            .create_profile(home.id, "Music", DeletionMode::Trash)
+            .unwrap();
 
         presets.delete(work.id).unwrap();
 
@@ -203,7 +210,9 @@ mod tests {
     fn the_last_preset_stays() {
         let presets = presets();
         let work = presets.create("Work").unwrap();
-        presets.create_profile(work.id, "Docs").unwrap();
+        presets
+            .create_profile(work.id, "Docs", DeletionMode::Trash)
+            .unwrap();
 
         assert!(matches!(
             presets.delete(work.id),
@@ -220,7 +229,7 @@ mod tests {
     fn a_profile_is_created_only_in_a_preset_that_exists() {
         let presets = presets();
         assert!(matches!(
-            presets.create_profile(PresetId::new(), "Docs"),
+            presets.create_profile(PresetId::new(), "Docs", DeletionMode::Trash),
             Err(ProfileError::NotFound)
         ));
     }
@@ -229,8 +238,12 @@ mod tests {
     fn the_tabs_follow_the_order_of_the_preset() {
         let presets = presets();
         let work = presets.create("Work").unwrap();
-        let a = presets.create_profile(work.id, "A").unwrap();
-        let b = presets.create_profile(work.id, "B").unwrap();
+        let a = presets
+            .create_profile(work.id, "A", DeletionMode::Trash)
+            .unwrap();
+        let b = presets
+            .create_profile(work.id, "B", DeletionMode::Trash)
+            .unwrap();
 
         presets.set_tab_order(work.id, vec![b.id, a.id]).unwrap();
         let active = presets.set_active_profile(work.id, Some(b.id)).unwrap();

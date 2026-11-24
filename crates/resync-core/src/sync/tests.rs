@@ -13,7 +13,7 @@ use super::copy::{CopyError, copy_file};
 use super::*;
 use crate::cancel::CancelToken;
 use crate::diff::{DiffNode, DiffTree, NodeId, TimeSizeComparer, build};
-use crate::profile::{SyncDirection, SyncPair};
+use crate::profile::{NotReady, SyncDirection, SyncPair};
 
 struct Fixture {
     _dir: TempDir,
@@ -40,7 +40,7 @@ impl Fixture {
             source: Some(self.source.clone()),
             destination: Some(self.destination.clone()),
             direction: SyncDirection::OneWay,
-            show_diff: true,
+            ..SyncPair::default()
         };
         build(
             &pair,
@@ -59,12 +59,12 @@ impl Fixture {
         &self,
         tree: &DiffTree,
         selection: &Selection,
-        remover: &dyn Remover,
+        disposer: &dyn Disposer,
     ) -> Result<SyncReport, SyncError> {
         sync(
             tree,
             selection,
-            remover,
+            disposer,
             &CancelToken::new(),
             &SyncProgress::default(),
         )
@@ -123,8 +123,8 @@ struct Deleter {
     meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
-impl Remover for Deleter {
-    fn remove(&self, path: &Path) -> io::Result<()> {
+impl Disposer for Deleter {
+    fn dispose(&self, path: &Path, _relative: &Path) -> io::Result<()> {
         if let Some(change) = self.meanwhile.lock().unwrap().take() {
             change();
         }
@@ -138,6 +138,11 @@ impl Remover for Deleter {
         } else {
             fs::remove_file(path)
         }
+    }
+
+    /// As for good: the copy replaces it.
+    fn before_replace(&self, _path: &Path, _relative: &Path) -> io::Result<()> {
+        Ok(())
     }
 }
 
@@ -324,15 +329,19 @@ fn a_copy_keeps_the_modification_time() {
 }
 
 #[test]
-fn a_missing_destination_is_created() {
+fn a_destination_gone_since_the_diff_is_not_created() {
     let f = Fixture::new();
-    fs::remove_dir(&f.destination).unwrap();
     write(&f.source, "a.txt", "a", 0);
     let tree = f.build();
+    fs::remove_dir(&f.destination).unwrap();
 
-    f.sync(&tree, &Selection::new(&tree)).unwrap();
+    let result = f.sync(&tree, &Selection::new(&tree));
 
-    assert_eq!(read(&f.dest("a.txt")), "a");
+    assert!(matches!(
+        result,
+        Err(SyncError::NotReady(NotReady::DestinationMissing))
+    ));
+    assert!(!f.destination.exists());
 }
 
 #[test]
@@ -609,9 +618,14 @@ fn a_cancelled_copy_leaves_nothing_behind() {
     let cancel = CancelToken::new();
     let mut buffer = vec![0; CHUNK_SIZE];
 
-    let result = copy_file(&big, &target, &mut buffer, &cancel, &mut |_| {
-        cancel.cancel()
-    });
+    let result = copy_file(
+        &big,
+        &target,
+        &mut buffer,
+        &cancel,
+        &mut |_| cancel.cancel(),
+        &mut || Ok(()),
+    );
 
     assert!(matches!(result, Err(CopyError::Cancelled)));
     assert!(listing(&f.destination).is_empty());
@@ -630,6 +644,7 @@ fn a_copy_leaves_no_temporary_files() {
         &mut vec![0; CHUNK_SIZE],
         &CancelToken::new(),
         &mut |n| copied += n,
+        &mut || Ok(()),
     )
     .unwrap();
 

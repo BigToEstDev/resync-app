@@ -40,6 +40,7 @@ pub fn run() {
             commands::profiles::profile_rename,
             commands::profiles::profile_get,
             commands::profiles::profile_update_sync,
+            commands::profiles::profiles_set_deletion,
             commands::session::session_get,
             commands::session::session_set_active_preset,
             commands::settings::settings_get,

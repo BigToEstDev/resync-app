@@ -12,6 +12,7 @@ license = "UNLICENSED"
 [workspace.dependencies]
 resync-core = { path = "crates/resync-core" }
 log = "0.4"
+tempfile = "3.27.0"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 #

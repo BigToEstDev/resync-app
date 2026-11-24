@@ -6,6 +6,7 @@
   "direction_one_way": "One way: from the source to the destination",
   "direction_two_way": "Both ways",
   "swap": "Swap the source and the destination",
+  "deletion_label": "Deleted and replaced files",
 
   "show_diff_label": "Show the differences before the sync",
   "no_diff_title": "Sync without the differences?",
@@ -15,5 +16,8 @@
 
   "error_same_path": "The source and the destination are the same folder",
   "error_nested_path": "One folder is inside the other",
+  "versions_label": "Versions folder",
+  "error_versions_same_path": "The versions folder is the source or the destination",
+  "error_versions_nested_path": "The versions folder and the source or the destination are inside one another",
   "error_not_found": "This profile no longer exists"
 }

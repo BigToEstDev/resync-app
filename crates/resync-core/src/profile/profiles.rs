@@ -1,5 +1,6 @@
 use super::store::Store;
 use super::{PresetId, Profile, ProfileError, ProfileId, ProfileName, SyncPair};
+use crate::sync::DeletionMode;
 
 /// The most profiles - open tabs - one preset keeps.
 pub const MAX_PROFILES: usize = 16;
@@ -25,7 +26,13 @@ impl<S: Store<Profile>> Profiles<S> {
         Ok(profiles)
     }
 
-    pub(super) fn create(&self, preset: PresetId, raw_name: &str) -> Result<Profile, ProfileError> {
+    /// A new profile in `preset`; its deleted files go as `deletion` says - the settings' mode at the time.
+    pub(super) fn create(
+        &self,
+        preset: PresetId,
+        raw_name: &str,
+        deletion: DeletionMode,
+    ) -> Result<Profile, ProfileError> {
         let name = ProfileName::parse(raw_name)?;
         let existing = self.list(preset)?;
         if existing.len() >= MAX_PROFILES {
@@ -35,7 +42,8 @@ impl<S: Store<Profile>> Profiles<S> {
             return Err(ProfileError::DuplicateName);
         }
 
-        let profile = Profile::new(preset, name);
+        let mut profile = Profile::new(preset, name);
+        profile.sync.deletion = deletion;
         self.store.save(&profile)?;
         Ok(profile)
     }
@@ -71,6 +79,18 @@ impl<S: Store<Profile>> Profiles<S> {
         Ok(profile)
     }
 
+    /// Gives every profile of every preset the mode `deletion`; the versions folders stay as they are - a
+    /// profile without one shows it is not ready. Stops at the first that is not saved.
+    pub fn set_deletion_of_all(&self, deletion: DeletionMode) -> Result<(), ProfileError> {
+        for mut profile in self.store.load_all()? {
+            if profile.sync.deletion != deletion {
+                profile.sync.deletion = deletion;
+                self.store.save(&profile)?;
+            }
+        }
+        Ok(())
+    }
+
     pub fn delete(&self, id: ProfileId) -> Result<(), ProfileError> {
         self.store.remove(id)
     }
@@ -101,7 +121,9 @@ mod tests {
     fn creates_lists_and_deletes() {
         let profiles = profiles();
         let preset = PresetId::new();
-        let docs = profiles.create(preset, " Docs ").unwrap();
+        let docs = profiles
+            .create(preset, " Docs ", DeletionMode::Trash)
+            .unwrap();
         assert_eq!(docs.name.as_str(), "Docs");
         assert_eq!(docs.preset_id, preset);
         assert_eq!(profiles.list(preset).unwrap(), vec![docs.clone()]);
@@ -114,8 +136,10 @@ mod tests {
     fn lists_only_the_profiles_of_the_preset() {
         let profiles = profiles();
         let (work, home) = (PresetId::new(), PresetId::new());
-        let docs = profiles.create(work, "Docs").unwrap();
-        profiles.create(home, "Photos").unwrap();
+        let docs = profiles.create(work, "Docs", DeletionMode::Trash).unwrap();
+        profiles
+            .create(home, "Photos", DeletionMode::Trash)
+            .unwrap();
 
         assert_eq!(profiles.list(work).unwrap(), vec![docs]);
     }
@@ -124,12 +148,12 @@ mod tests {
     fn a_name_is_unique_in_its_preset_regardless_of_the_case() {
         let profiles = profiles();
         let (work, home) = (PresetId::new(), PresetId::new());
-        profiles.create(work, "Docs").unwrap();
+        profiles.create(work, "Docs", DeletionMode::Trash).unwrap();
         assert!(matches!(
-            profiles.create(work, "DOCS"),
+            profiles.create(work, "DOCS", DeletionMode::Trash),
             Err(ProfileError::DuplicateName)
         ));
-        assert!(profiles.create(home, "Docs").is_ok());
+        assert!(profiles.create(home, "Docs", DeletionMode::Trash).is_ok());
     }
 
     #[test]
@@ -137,13 +161,19 @@ mod tests {
         let profiles = profiles();
         let (work, home) = (PresetId::new(), PresetId::new());
         for i in 0..MAX_PROFILES {
-            profiles.create(work, &format!("Profile {i}")).unwrap();
+            profiles
+                .create(work, &format!("Profile {i}"), DeletionMode::Trash)
+                .unwrap();
         }
         assert!(matches!(
-            profiles.create(work, "One more"),
+            profiles.create(work, "One more", DeletionMode::Trash),
             Err(ProfileError::LimitReached { max: MAX_PROFILES })
         ));
-        assert!(profiles.create(home, "One more").is_ok());
+        assert!(
+            profiles
+                .create(home, "One more", DeletionMode::Trash)
+                .is_ok()
+        );
     }
 
     #[test]
@@ -151,7 +181,7 @@ mod tests {
         let profiles = profiles();
         let preset = PresetId::new();
         assert!(matches!(
-            profiles.create(preset, ""),
+            profiles.create(preset, "", DeletionMode::Trash),
             Err(ProfileError::EmptyName)
         ));
         assert!(profiles.list(preset).unwrap().is_empty());
@@ -161,7 +191,9 @@ mod tests {
     fn renames_a_profile() {
         let profiles = profiles();
         let preset = PresetId::new();
-        let docs = profiles.create(preset, "Docs").unwrap();
+        let docs = profiles
+            .create(preset, "Docs", DeletionMode::Trash)
+            .unwrap();
 
         let renamed = profiles.rename(docs.id, " Papers ").unwrap();
 
@@ -173,7 +205,9 @@ mod tests {
     #[test]
     fn a_rename_may_change_only_the_case() {
         let profiles = profiles();
-        let docs = profiles.create(PresetId::new(), "docs").unwrap();
+        let docs = profiles
+            .create(PresetId::new(), "docs", DeletionMode::Trash)
+            .unwrap();
         assert_eq!(
             profiles.rename(docs.id, "Docs").unwrap().name.as_str(),
             "Docs"
@@ -184,9 +218,11 @@ mod tests {
     fn a_rename_to_the_name_of_another_profile_of_the_preset_is_refused() {
         let profiles = profiles();
         let (work, home) = (PresetId::new(), PresetId::new());
-        profiles.create(work, "Docs").unwrap();
-        profiles.create(home, "Music").unwrap();
-        let photos = profiles.create(work, "Photos").unwrap();
+        profiles.create(work, "Docs", DeletionMode::Trash).unwrap();
+        profiles.create(home, "Music", DeletionMode::Trash).unwrap();
+        let photos = profiles
+            .create(work, "Photos", DeletionMode::Trash)
+            .unwrap();
 
         assert!(matches!(
             profiles.rename(photos.id, "DOCS"),
@@ -199,7 +235,9 @@ mod tests {
     #[test]
     fn a_rename_to_an_invalid_name_is_refused() {
         let profiles = profiles();
-        let docs = profiles.create(PresetId::new(), "Docs").unwrap();
+        let docs = profiles
+            .create(PresetId::new(), "Docs", DeletionMode::Trash)
+            .unwrap();
         assert!(matches!(
             profiles.rename(docs.id, "  "),
             Err(ProfileError::EmptyName)
@@ -218,9 +256,11 @@ mod tests {
     fn deletes_every_profile_of_a_preset() {
         let profiles = profiles();
         let (work, home) = (PresetId::new(), PresetId::new());
-        profiles.create(work, "Docs").unwrap();
-        profiles.create(work, "Photos").unwrap();
-        let music = profiles.create(home, "Music").unwrap();
+        profiles.create(work, "Docs", DeletionMode::Trash).unwrap();
+        profiles
+            .create(work, "Photos", DeletionMode::Trash)
+            .unwrap();
+        let music = profiles.create(home, "Music", DeletionMode::Trash).unwrap();
 
         profiles.delete_all_in(work).unwrap();
 
@@ -232,12 +272,16 @@ mod tests {
     fn updates_the_folders_and_the_direction() {
         let profiles = profiles();
         let preset = PresetId::new();
-        let docs = profiles.create(preset, "Docs").unwrap();
+        let docs = profiles
+            .create(preset, "Docs", DeletionMode::Trash)
+            .unwrap();
         let sync = SyncPair {
             source: Some("/data/docs".into()),
             destination: Some("/backup/docs".into()),
             direction: crate::profile::SyncDirection::TwoWay,
             show_diff: false,
+            deletion: DeletionMode::Versioning,
+            versions: Some("/versions/docs".into()),
         };
 
         let updated = profiles.update_sync(docs.id, sync.clone()).unwrap();
@@ -250,7 +294,9 @@ mod tests {
     #[test]
     fn a_pair_that_may_not_be_synced_is_not_saved() {
         let profiles = profiles();
-        let docs = profiles.create(PresetId::new(), "Docs").unwrap();
+        let docs = profiles
+            .create(PresetId::new(), "Docs", DeletionMode::Trash)
+            .unwrap();
         let nested = SyncPair {
             source: Some("/data".into()),
             destination: Some("/data/docs".into()),
@@ -270,5 +316,46 @@ mod tests {
             profiles().update_sync(ProfileId::new(), SyncPair::default()),
             Err(ProfileError::NotFound)
         ));
+    }
+
+    #[test]
+    fn a_new_profile_takes_the_mode_it_is_given() {
+        let profiles = profiles();
+        let preset = PresetId::new();
+        let docs = profiles
+            .create(preset, "Docs", DeletionMode::Versioning)
+            .unwrap();
+        assert_eq!(docs.sync.deletion, DeletionMode::Versioning);
+        assert_eq!(docs.sync.versions, None);
+        assert_eq!(
+            profiles.get(docs.id).unwrap().sync.deletion,
+            DeletionMode::Versioning
+        );
+    }
+
+    #[test]
+    fn the_mode_goes_to_every_profile_of_every_preset_the_versions_folders_stay() {
+        let profiles = profiles();
+        let (work, home) = (PresetId::new(), PresetId::new());
+        let docs = profiles.create(work, "Docs", DeletionMode::Trash).unwrap();
+        let music = profiles
+            .create(home, "Music", DeletionMode::Permanent)
+            .unwrap();
+        let with_versions = SyncPair {
+            versions: Some("/versions/docs".into()),
+            ..SyncPair::default()
+        };
+        profiles.update_sync(docs.id, with_versions).unwrap();
+
+        profiles
+            .set_deletion_of_all(DeletionMode::Versioning)
+            .unwrap();
+
+        let docs = profiles.get(docs.id).unwrap();
+        assert_eq!(docs.sync.deletion, DeletionMode::Versioning);
+        assert_eq!(docs.sync.versions, Some("/versions/docs".into()));
+        let music = profiles.get(music.id).unwrap();
+        assert_eq!(music.sync.deletion, DeletionMode::Versioning);
+        assert_eq!(music.sync.versions, None);
     }
 }

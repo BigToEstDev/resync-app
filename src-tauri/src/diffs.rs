@@ -338,12 +338,14 @@ mod tests {
 
     use super::*;
 
-    /// A diff of the crate's own sources to a folder that does not exist: read only, no temporary files.
+    /// A diff of the crate's own sources to an empty folder: all added, nothing is written. The folder
+    /// is removed once the diff is built - the tree is in memory.
     fn tree() -> DiffTree {
         let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let empty = tempfile::tempdir().unwrap();
         let pair = SyncPair {
             source: Some(crate_dir.join("src")),
-            destination: Some(crate_dir.join("no-such-folder")),
+            destination: Some(empty.path().to_path_buf()),
             ..SyncPair::default()
         };
         build(

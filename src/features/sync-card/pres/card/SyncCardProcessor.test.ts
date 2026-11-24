@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { MemoryChanges } from "@/core/changes/Changes";
 import type { FolderPicker } from "@/core/dialog/FolderPicker";
 import type { ErrorLog } from "@/core/log/ErrorLog";
 
@@ -20,12 +21,19 @@ class FakeRepository implements SyncCardRepository {
   get = async () => this.pair;
 
   update = async (_id: string, pair: SyncPair) => {
-    const { source, destination } = pair;
+    const { source, destination, deletion, versions } = pair;
     if (source && destination) {
       if (source === destination) throw new SyncCardFailure("samePath");
       if (source.startsWith(destination + "/") || destination.startsWith(source + "/")) {
         throw new SyncCardFailure("nestedPath");
       }
+    }
+    if (
+      deletion === "versioning" &&
+      versions !== null &&
+      [source, destination].includes(versions)
+    ) {
+      throw new SyncCardFailure("versionsSamePath");
     }
     this.pair = pair;
     this.saved.push(pair);
@@ -44,8 +52,12 @@ class FakePicker implements FolderPicker {
   };
 }
 
-async function started(repository: FakeRepository, picker = new FakePicker()) {
-  const processor = new SyncCardProcessor(PROFILE, repository, picker, silentLog);
+async function started(
+  repository: FakeRepository,
+  picker = new FakePicker(),
+  changes = new MemoryChanges(),
+) {
+  const processor = new SyncCardProcessor(PROFILE, repository, picker, changes, silentLog);
   processor.container.attach();
   await processor.load();
   return { processor, picker };
@@ -92,7 +104,7 @@ describe("SyncCardProcessor", () => {
     await processor.pickFolder("destination");
 
     expect(processor.container.state.pair.destination).toBeNull();
-    expect(processor.container.state.error).toEqual({ side: "destination", kind: "nestedPath" });
+    expect(processor.container.state.error).toEqual({ field: "destination", kind: "nestedPath" });
   });
 
   it("toggles the direction and swaps the folders", async () => {
@@ -107,6 +119,8 @@ describe("SyncCardProcessor", () => {
       destination: "/a",
       direction: "twoWay",
       showDiff: true,
+      deletion: "trash",
+      versions: null,
     });
   });
 
@@ -167,5 +181,113 @@ describe("SyncCardProcessor", () => {
     };
     const { processor } = await started(repository);
     expect(processor.container.state.status).toBe("failed");
+  });
+
+  it("saves the mode of the deleted files; it is not a change of the pair", async () => {
+    const repository = new FakeRepository({ ...EMPTY_PAIR, source: "/a", destination: "/b" });
+    const { processor } = await started(repository);
+    const effects: unknown[] = [];
+    processor.container.subscribe((effect) => effects.push(effect));
+
+    await processor.setDeletion("versioning");
+    await processor.setDeletion("versioning");
+
+    expect(processor.container.state.pair.deletion).toBe("versioning");
+    expect(repository.saved).toHaveLength(1);
+    expect(effects).toEqual([]);
+  });
+
+  it("picks the versions folder; one that is a side is refused under its field", async () => {
+    const repository = new FakeRepository({
+      ...EMPTY_PAIR,
+      source: "/a",
+      destination: "/b",
+      deletion: "versioning",
+    });
+    const { processor, picker } = await started(repository);
+
+    picker.answer = "/b";
+    await processor.pickFolder("versions");
+    expect(processor.container.state.pair.versions).toBeNull();
+    expect(processor.container.state.error).toEqual({
+      field: "versions",
+      kind: "versionsSamePath",
+    });
+
+    picker.answer = "/versions";
+    await processor.pickFolder("versions");
+    expect(processor.container.state).toMatchObject({
+      pair: { versions: "/versions" },
+      error: null,
+    });
+  });
+
+  it("the versions folder is kept while another mode is chosen", async () => {
+    const repository = new FakeRepository({
+      ...EMPTY_PAIR,
+      source: "/a",
+      destination: "/b",
+      deletion: "versioning",
+      versions: "/versions",
+    });
+    const { processor } = await started(repository);
+
+    await processor.setDeletion("trash");
+    await processor.setDeletion("versioning");
+
+    expect(processor.container.state.pair).toMatchObject({
+      deletion: "versioning",
+      versions: "/versions",
+    });
+  });
+
+  it("reads the profile anew when it was changed elsewhere, until the card is left", async () => {
+    const repository = new FakeRepository({ ...EMPTY_PAIR, source: "/a", destination: "/b" });
+    const changes = new MemoryChanges();
+    const { processor } = await started(repository, new FakePicker(), changes);
+    processor.start();
+
+    repository.pair = { ...repository.pair, deletion: "versioning" };
+    changes.notify();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(processor.container.state.pair.deletion).toBe("versioning");
+
+    processor.stop();
+    repository.pair = { ...repository.pair, deletion: "permanent" };
+    changes.notify();
+    await Promise.resolve();
+    expect(processor.container.state.pair.deletion).toBe("versioning");
+  });
+
+  it("asks before the files are deleted for good; a cancel keeps the mode", async () => {
+    const repository = new FakeRepository({ ...EMPTY_PAIR, source: "/a", destination: "/b" });
+    const { processor } = await started(repository);
+
+    await processor.setDeletion("permanent");
+    expect(processor.container.state.confirmingPermanent).toBe(true);
+    expect(repository.saved).toEqual([]);
+
+    processor.cancelPermanent();
+    expect(processor.container.state).toMatchObject({
+      confirmingPermanent: false,
+      pair: { deletion: "trash" },
+    });
+    await processor.confirmPermanent();
+    expect(repository.saved).toEqual([]);
+  });
+
+  it("saves «for good» once confirmed", async () => {
+    const repository = new FakeRepository({ ...EMPTY_PAIR, source: "/a", destination: "/b" });
+    const { processor } = await started(repository);
+
+    await processor.setDeletion("permanent");
+    await processor.confirmPermanent();
+
+    expect(processor.container.state).toMatchObject({
+      confirmingPermanent: false,
+      pair: { deletion: "permanent" },
+    });
+    expect(repository.saved).toHaveLength(1);
   });
 });

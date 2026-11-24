@@ -28,14 +28,16 @@ impl From<io::Error> for CopyError {
 }
 
 /// Copies `source` to `target`, replacing a file there: the content, the modification time and the
-/// permissions. `buffer` is reused between files; `copied` gets the bytes of each chunk. On an error or
-/// a cancel the temporary file is removed and the target is as it was.
+/// permissions. `buffer` is reused between files; `copied` gets the bytes of each chunk; `before_replace`
+/// takes away a file at `target` right before the copy takes its place. On an error or a cancel the
+/// temporary file is removed and the target is as it was.
 pub(crate) fn copy_file(
     source: &Path,
     target: &Path,
     buffer: &mut [u8],
     cancel: &CancelToken,
     copied: &mut dyn FnMut(u64),
+    before_replace: &mut dyn FnMut() -> io::Result<()>,
 ) -> Result<(), CopyError> {
     let mut input = File::open(source)?;
     let metadata = input.metadata()?;
@@ -64,6 +66,9 @@ pub(crate) fn copy_file(
             .set_times(FileTimes::new().set_modified(modified))?;
     }
     temp.as_file().sync_all()?;
+    if fs::symlink_metadata(target).is_ok() {
+        before_replace()?;
+    }
     allow_replace(target)?;
     temp.persist(target).map_err(|e| e.error)?;
     // The rename makes the temporary file a normal one: the permissions go after it
@@ -71,9 +76,9 @@ pub(crate) fn copy_file(
     Ok(())
 }
 
-/// Windows does not rename over a read-only file; elsewhere the folder's permissions decide.
+/// Windows does not rename over - nor remove - a read-only file; elsewhere the folder's permissions decide.
 #[cfg(windows)]
-fn allow_replace(target: &Path) -> io::Result<()> {
+pub(crate) fn allow_replace(target: &Path) -> io::Result<()> {
     match fs::symlink_metadata(target) {
         Ok(metadata) if metadata.permissions().readonly() => {
             let mut permissions = metadata.permissions();
@@ -89,6 +94,6 @@ fn allow_replace(target: &Path) -> io::Result<()> {
 }
 
 #[cfg(not(windows))]
-fn allow_replace(_target: &Path) -> io::Result<()> {
+pub(crate) fn allow_replace(_target: &Path) -> io::Result<()> {
     Ok(())
 }

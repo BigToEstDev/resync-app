@@ -57,6 +57,7 @@ export function DiffButton({ state, processor }: { state: DiffState; processor: 
               variant="outline"
               size="icon"
               aria-label={t("show_differences")}
+              disabled={state.blocked}
               onClick={() => void processor.build()}
             >
               <GitCompareArrows />
@@ -69,7 +70,7 @@ export function DiffButton({ state, processor }: { state: DiffState; processor: 
   }
 
   // The kept diff is asked for: a build now would replace it
-  const disabled = status.type === "loading";
+  const disabled = state.blocked || status.type === "loading";
 
   if (!state.showDiff) {
     return (

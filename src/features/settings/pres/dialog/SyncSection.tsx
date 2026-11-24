@@ -131,16 +131,17 @@ function ApplyToAll({
         : null;
 
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <Button variant="outline" size="sm" disabled={locked || applying} onClick={onApply}>
-        {applying && <LoaderCircle className="animate-spin" />}
-        {t("apply_all")}
-      </Button>
+    // On the right; how it ended - to the left of it
+    <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
       {locked ? (
         <span className="text-sm text-muted-foreground">{t("apply_all_busy")}</span>
       ) : (
         result && <span className={cn("text-sm", result.className)}>{result.text}</span>
       )}
+      <Button variant="outline" size="sm" disabled={locked || applying} onClick={onApply}>
+        {applying && <LoaderCircle className="animate-spin" />}
+        {t("apply_all")}
+      </Button>
     </div>
   );
 }

@@ -31,3 +31,7 @@ log = { workspace = true, features = ["release_max_level_warn"] }
 ## stderr - the console of `npm run tauri dev`. Installed in debug builds only (`logging.rs`).
 env_logger = "0.11"
 thiserror = "2.0.21"
+
+[dev-dependencies]
+## The empty destination of the diffs in the tests - removed after each one.
+tempfile.workspace = true

@@ -10,6 +10,8 @@ import type { SettingsRepository } from "../domain/SettingsRepository";
 interface SettingsDto {
   theme: AppSettings["theme"];
   language: string | null;
+  deletion: AppSettings["deletion"];
+  versionNaming: AppSettings["versionNaming"];
 }
 
 // A language the app no longer has (a file of another version) - the system's
@@ -18,14 +20,11 @@ function toLanguage(code: string | null): LanguageChoice {
 }
 
 function toDomain(dto: SettingsDto): AppSettings {
-  return { theme: dto.theme, language: toLanguage(dto.language) };
+  return { ...dto, language: toLanguage(dto.language) };
 }
 
 function toDto(settings: AppSettings): SettingsDto {
-  return {
-    theme: settings.theme,
-    language: settings.language === "system" ? null : settings.language,
-  };
+  return { ...settings, language: settings.language === "system" ? null : settings.language };
 }
 
 /** `settings.json` of the app's data folder, through `settings_get` / `settings_update`. */

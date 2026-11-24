@@ -22,6 +22,25 @@
   "compare_description": "How the files of the two folders are told apart",
   "compare_time_size": "Time and size",
 
+  "deletion_title": "Deleted files",
+  "deletion_description": "What happens to the files the sync deletes or replaces",
+  "deletion_permanent": "Delete for good",
+  "deletion_permanent_hint": "The files cannot be brought back",
+  "deletion_trash": "To the trash",
+  "deletion_trash_hint": "The files can be brought back from the trash of the system",
+  "deletion_versioning": "To the versions folder",
+  "deletion_versioning_hint": "The files are moved to the versions folder of the profile, chosen on its card",
+  "naming_title": "Naming of versions",
+  "naming_description": "How the files in the versions folder are named",
+  "naming_replace": "Only the latest",
+  "naming_replace_hint": "docs/report.txt - a new version replaces the old one",
+  "naming_timestamp_file": "The time in the file name",
+  "naming_timestamp_file_hint": "docs/report 2026-11-24 101500.txt - all the versions side by side",
+  "naming_timestamp_folder": "A folder for every sync",
+  "naming_timestamp_folder_hint": "2026-11-24 101500/docs/report.txt - a whole sync can be brought back",
+  "permanent_title": "Delete for good?",
+  "permanent_description": "The files the sync deletes or replaces cannot be brought back - neither from the trash nor from a versions folder.",
+
   "load_failed": "Could not load the settings",
   "save_failed": "Could not save the setting"
 }

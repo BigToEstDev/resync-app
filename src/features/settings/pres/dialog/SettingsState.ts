@@ -11,6 +11,8 @@ export interface SettingsState {
   section: SettingsSection;
   /** The last change was not saved and was taken back. */
   saveFailed: boolean;
+  /** «Delete for good» is asked for: the confirmation is open. */
+  confirmingPermanent: boolean;
 }
 
 export const initialSettingsState: SettingsState = {
@@ -18,4 +20,5 @@ export const initialSettingsState: SettingsState = {
   settings: DEFAULT_SETTINGS,
   section: "appearance",
   saveFailed: false,
+  confirmingPermanent: false,
 };

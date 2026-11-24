@@ -1,6 +1,8 @@
 import type { ErrorLog } from "@/core/log/ErrorLog";
 import { ScreenContainer, type NoEffect, type Processor } from "@/core/mvi/ScreenContainer";
 
+import type { DeletionMode } from "@/core/sync/Deletion";
+
 import type { AppSettings } from "../../domain/AppSettings";
 import type { SettingsRepository } from "../../domain/SettingsRepository";
 import { initialSettingsState, type SettingsSection, type SettingsState } from "./SettingsState";
@@ -62,6 +64,26 @@ export class SettingsProcessor implements Processor<SettingsState, NoEffect> {
       }),
     );
     return this.saves;
+  }
+
+  /** The mode of the deleted files; «for good» - only once confirmed. */
+  changeDeletion(deletion: DeletionMode): Promise<void> {
+    if (this.container.state.settings.deletion === deletion) return Promise.resolve();
+    if (deletion === "permanent") {
+      this.container.reduce((s) => ({ ...s, confirmingPermanent: true }));
+      return Promise.resolve();
+    }
+    return this.change({ deletion });
+  }
+
+  confirmPermanent(): Promise<void> {
+    if (!this.container.state.confirmingPermanent) return Promise.resolve();
+    this.container.reduce((s) => ({ ...s, confirmingPermanent: false }));
+    return this.change({ deletion: "permanent" });
+  }
+
+  cancelPermanent(): void {
+    this.container.reduce((s) => ({ ...s, confirmingPermanent: false }));
   }
 
   private applyLogged(settings: AppSettings): void {

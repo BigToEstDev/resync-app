@@ -103,8 +103,6 @@ function SectionContent({
 }) {
   const { t } = useTranslation(["settings", "common"]);
 
-  // Read only: needs none of the saved settings
-  if (state.section === "sync") return <SyncSection />;
   // The presets are kept apart from the settings, with their own processor
   if (state.section === "presets") return <PresetsSettingsSection />;
 
@@ -130,10 +128,18 @@ function SectionContent({
 
   return (
     <>
-      <AppearanceSection
-        settings={state.settings}
-        onChange={(patch) => void processor.change(patch)}
-      />
+      {state.section === "sync" ? (
+        <SyncSection
+          settings={state.settings}
+          confirmingPermanent={state.confirmingPermanent}
+          processor={processor}
+        />
+      ) : (
+        <AppearanceSection
+          settings={state.settings}
+          onChange={(patch) => void processor.change(patch)}
+        />
+      )}
       {state.saveFailed && <p className="text-sm text-destructive">{t("save_failed")}</p>}
     </>
   );

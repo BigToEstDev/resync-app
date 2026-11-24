@@ -40,7 +40,12 @@ async function started(repository: FakeRepository) {
 
 describe("SettingsProcessor", () => {
   it("loads the settings on the appearance section", async () => {
-    const saved: AppSettings = { theme: "light", language: "ru" };
+    const saved: AppSettings = {
+      theme: "light",
+      language: "ru",
+      deletion: "versioning",
+      versionNaming: "timestampFile",
+    };
     const { processor } = await started(new FakeRepository(saved));
     expect(processor.container.state).toMatchObject({
       status: "ready",
@@ -66,7 +71,7 @@ describe("SettingsProcessor", () => {
     void processor.change({ theme: "light" });
     await processor.change({ language: "en" });
 
-    expect(repository.settings).toEqual({ theme: "light", language: "en" });
+    expect(repository.settings).toEqual({ ...DEFAULT_SETTINGS, theme: "light", language: "en" });
   });
 
   it("takes back a change that was not saved", async () => {
@@ -81,5 +86,49 @@ describe("SettingsProcessor", () => {
       saveFailed: true,
     });
     expect(applied[applied.length - 1]).toEqual(DEFAULT_SETTINGS);
+  });
+  it("asks before the files are deleted for good; a cancel keeps the mode", async () => {
+    const repository = new FakeRepository();
+    const { processor } = await started(repository);
+
+    await processor.changeDeletion("permanent");
+    expect(processor.container.state.confirmingPermanent).toBe(true);
+    expect(repository.saved).toEqual([]);
+
+    processor.cancelPermanent();
+    expect(processor.container.state).toMatchObject({
+      confirmingPermanent: false,
+      settings: { deletion: "trash" },
+    });
+    expect(repository.saved).toEqual([]);
+  });
+
+  it("saves the confirmed «for good»; the other modes and the naming - at once", async () => {
+    const repository = new FakeRepository();
+    const { processor } = await started(repository);
+
+    await processor.changeDeletion("permanent");
+    await processor.confirmPermanent();
+    expect(processor.container.state).toMatchObject({
+      confirmingPermanent: false,
+      settings: { deletion: "permanent" },
+    });
+
+    await processor.changeDeletion("versioning");
+    await processor.change({ versionNaming: "replace" });
+    expect(repository.saved.map((s) => [s.deletion, s.versionNaming])).toEqual([
+      ["permanent", "timestampFolder"],
+      ["versioning", "timestampFolder"],
+      ["versioning", "replace"],
+    ]);
+  });
+
+  it("the mode already chosen is not saved again", async () => {
+    const repository = new FakeRepository();
+    const { processor } = await started(repository);
+
+    await processor.changeDeletion("trash");
+
+    expect(repository.saved).toEqual([]);
   });
 });

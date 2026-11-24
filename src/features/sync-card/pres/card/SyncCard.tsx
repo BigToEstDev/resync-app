@@ -28,7 +28,9 @@ const BUSY_LOOK_DELAY_MS = 300;
  *
  * `title` - over the folders, the card does not know what (the name of the profile); `onPairChanged` -
  * the folders or the direction were saved changed; `onShowDiffChanged` - whether the differences are
- * shown before the sync, once loaded and on each change; `disabled` - nothing of the sync may change now.
+ * shown before the sync, once loaded and on each change; `onBlockedChanged` - whether the profile may not
+ * be scanned or synced now: not loaded, a folder not chosen, an error shown; `disabled` - nothing of the
+ * sync may change now.
  */
 export function SyncCard({ title, ...props }: { title?: ReactNode } & CardBodyProps) {
   return (
@@ -44,6 +46,7 @@ interface CardBodyProps {
   disabled?: boolean;
   onPairChanged?: () => void;
   onShowDiffChanged?: (showDiff: boolean) => void;
+  onBlockedChanged?: (blocked: boolean) => void;
 }
 
 function CardBody({
@@ -51,6 +54,7 @@ function CardBody({
   disabled = false,
   onPairChanged,
   onShowDiffChanged,
+  onBlockedChanged,
 }: CardBodyProps) {
   const { t } = useTranslation(["card", "common"]);
   const { syncCard, folderPicker, errorLog } = useAppContainer();
@@ -68,6 +72,10 @@ function CardBody({
   useEffect(() => {
     if (loaded) onShowDiffChanged?.(showDiff);
   }, [loaded, showDiff, onShowDiffChanged]);
+  const blocked = !loaded || state.error !== null || !state.pair.source || !state.pair.destination;
+  useEffect(() => {
+    onBlockedChanged?.(blocked);
+  }, [blocked, onBlockedChanged]);
 
   if (state.status === "loading") return <CardSkeleton />;
 

@@ -23,6 +23,8 @@ export interface DiffState {
   status: DiffStatus;
   /** The differences are shown before the sync; off - the button scans and syncs at once. */
   showDiff: boolean;
+  /** The card says the profile may not be scanned or synced now: a folder not chosen, an error shown. */
+  blocked: boolean;
   /** The unchanged files and folders are shown too. */
   showAll: boolean;
   /** The checkboxes of the loaded nodes by id, as the core sent them - updated by every toggle. */
@@ -37,6 +39,7 @@ export interface DiffState {
 export const initialDiffState: DiffState = {
   status: { type: "loading" },
   showDiff: true,
+  blocked: true,
   showAll: false,
   checks: {},
   toggling: false,

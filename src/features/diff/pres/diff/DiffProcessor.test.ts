@@ -133,6 +133,8 @@ async function started(
   const syncs = new FakeSyncs();
   const activity = new MemorySyncActivity();
   const processor = new DiffProcessor(PROFILE, repository, syncs, views, activity, log);
+  // The card has both folders, no error
+  processor.setBlocked(false);
   processor.container.attach();
   await processor.load();
   return { processor, repository, syncs, activity, views, log };
@@ -204,6 +206,7 @@ describe("DiffProcessor", () => {
       new MemorySyncActivity(),
       new RecordingLog(),
     );
+    processor.setBlocked(false);
     processor.container.attach();
 
     const loading = processor.load();
@@ -484,6 +487,48 @@ describe("DiffProcessor", () => {
       showDiff: false,
       status: { type: "ready", run: 1 },
     });
+    expect(processor.canSync()).toBe(true);
+  });
+
+  it("builds nothing until the card lets it", async () => {
+    const repository = new FakeRepository();
+    const builds: unknown[] = [];
+    const build = repository.build;
+    repository.build = (id, onProgress) => {
+      builds.push(id);
+      return build(id, onProgress);
+    };
+    const processor = new DiffProcessor(
+      PROFILE,
+      repository,
+      new FakeSyncs(),
+      new MemoryDiffViewStore(),
+      new MemorySyncActivity(),
+      new RecordingLog(),
+    );
+    processor.container.attach();
+    await processor.load();
+
+    // Not told yet: blocked
+    await processor.build();
+    processor.setShowDiff(false);
+    await processor.syncDirectly();
+    expect(builds).toEqual([]);
+    expect(processor.container.state.status).toEqual({ type: "idle" });
+  });
+
+  it("an error in the card keeps the shown diff from a sync and a new build", async () => {
+    const { processor, repository, syncs } = await started();
+    await built(processor, repository);
+
+    processor.setBlocked(true);
+    expect(processor.canSync()).toBe(false);
+    await processor.sync();
+    await processor.build();
+    expect(syncs.runs).toEqual([]);
+    expect(processor.container.state.status).toMatchObject({ type: "ready", run: 1 });
+
+    processor.setBlocked(false);
     expect(processor.canSync()).toBe(true);
   });
 

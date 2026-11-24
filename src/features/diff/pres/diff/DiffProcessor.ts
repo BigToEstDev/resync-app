@@ -87,7 +87,16 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
     this.container.reduce((s) => ({ ...s, showDiff }));
   }
 
-  /** Scans the folders anew; ignored while the kept diff is asked for, a build or a sync is on. */
+  /** Whether the card lets the profile be scanned and synced now; a build or a sync on goes on. */
+  setBlocked(blocked: boolean): void {
+    if (this.container.state.blocked === blocked) return;
+    this.container.reduce((s) => ({ ...s, blocked }));
+  }
+
+  /**
+   * Scans the folders anew; ignored while the kept diff is asked for, a build or a sync is on, or the card
+   * blocks it.
+   */
   build(): Promise<void> {
     return this.scan(async (scope, { root, run, totals }) => {
       this.updateView({ run, expanded: [], scrollTop: 0 });
@@ -119,8 +128,11 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
   private scan(
     then: (scope: LaunchScope<DiffState, NoEffect>, ready: DiffReady) => Promise<void>,
   ): Promise<void> {
-    const { type } = this.container.state.status;
-    if (type === "loading" || type === "building" || type === "syncing") return Promise.resolve();
+    const { status, blocked } = this.container.state;
+    const { type } = status;
+    if (blocked || type === "loading" || type === "building" || type === "syncing") {
+      return Promise.resolve();
+    }
     const request = ++this.request;
     const isCurrent = () => request === this.request;
 
@@ -197,10 +209,13 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
     });
   }
 
-  /** Whether the shown diff can be synced now: something is included, no toggle is on its way. */
+  /**
+   * Whether the shown diff can be synced now: something is included, no toggle is on its way, the card
+   * does not block it.
+   */
   canSync(): boolean {
-    const { status, toggling } = this.container.state;
-    return status.type === "ready" && status.totals.items > 0 && !toggling;
+    const { status, toggling, blocked } = this.container.state;
+    return status.type === "ready" && status.totals.items > 0 && !toggling && !blocked;
   }
 
   /**

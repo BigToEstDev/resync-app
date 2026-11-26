@@ -37,6 +37,15 @@ pub fn add_to_pair(
     insert(list, relative)
 }
 
+/// The filter without `folder` - as it is in the list, or spelled another way.
+pub fn remove(list: &[PathBuf], folder: &Path) -> Vec<PathBuf> {
+    let key = path_key(folder);
+    list.iter()
+        .filter(|added| path_key(added) != key)
+        .cloned()
+        .collect()
+}
+
 /// The folders of the global filter inside `root` - what of it the pair of `root` has.
 pub fn global_inside(global: &[PathBuf], root: &Path) -> Vec<PathBuf> {
     let root = path_key(root);
@@ -193,6 +202,13 @@ mod tests {
             add_to_pair(&[], Some(&source), &f.path("src/file.txt")),
             Err(FilterError::NotFolder)
         ));
+    }
+
+    #[test]
+    fn a_folder_is_removed_whatever_its_spelling() {
+        let list = vec![PathBuf::from("a"), PathBuf::from("b")];
+        assert_eq!(remove(&list, Path::new("./a/")), vec![PathBuf::from("b")]);
+        assert_eq!(remove(&list, Path::new("c")), list);
     }
 
     #[test]

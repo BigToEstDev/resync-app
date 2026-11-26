@@ -8,6 +8,6 @@ mod pair;
 mod side;
 
 pub use error::FilterError;
-pub use list::{add_global, add_to_pair, global_inside};
+pub use list::{add_global, add_to_pair, global_inside, remove};
 pub use pair::{PairFiltered, check_pair};
 pub use side::SideFilter;

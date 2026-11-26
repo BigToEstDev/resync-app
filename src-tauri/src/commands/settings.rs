@@ -10,38 +10,25 @@ pub async fn settings_get(state: State<'_, AppState>) -> Result<Settings, Comman
     blocking(move || Ok(lock(&settings).load())).await
 }
 
-/// Saves all the settings at once and returns them as saved. A changed global filter forgets every diff -
-/// what is scanned is another now; `syncBusy` then while a profile is synced.
+/// Saves all the settings at once and returns them as saved. The global filter stays as it is - it is
+/// changed only folder by folder (`settings_filter_add` / `settings_filter_remove`), so that a change of
+/// another setting never takes back a folder added meanwhile.
 #[tauri::command]
 pub async fn settings_update(
     state: State<'_, AppState>,
     settings: Settings,
 ) -> Result<Settings, CommandError> {
     let store = state.settings.clone();
-    let before = blocking(move || Ok(lock(&store).load().filter)).await?;
-    save(&state, settings, before).await
-}
-
-/// Saves `settings`; `filter_before` - the global filter they replace.
-pub async fn save(
-    state: &AppState,
-    settings: Settings,
-    filter_before: Vec<std::path::PathBuf>,
-) -> Result<Settings, CommandError> {
-    let filter_changed = settings.filter != filter_before;
-    if filter_changed {
-        lock(&state.diffs).none_syncing()?;
-    }
-    let store = state.settings.clone();
-    let saved = blocking(move || {
-        lock(&store)
+    blocking(move || {
+        let store = lock(&store);
+        let settings = Settings {
+            filter: store.load().filter,
+            ..settings
+        };
+        store
             .save(&settings)
             .map_err(|e| CommandError::unexpected("settings", e))?;
         Ok(settings)
     })
-    .await?;
-    if filter_changed {
-        lock(&state.diffs).discard_all();
-    }
-    Ok(saved)
+    .await
 }

@@ -40,10 +40,12 @@ pub async fn sync_run(
     let presets = state.presets.clone();
     let pair = blocking(move || Ok(lock(&presets).profiles().get(id)?.sync)).await?;
     // Every folder of the profile there - nothing is created in place of one gone
-    let ready = pair.clone();
-    blocking(move || Ok(check_ready(&ready)?)).await?;
     let settings = state.settings.clone();
-    let naming = blocking(move || Ok(lock(&settings).load().version_naming)).await?;
+    let settings = blocking(move || Ok(lock(&settings).load())).await?;
+    let ready = pair.clone();
+    let global = settings.filter;
+    blocking(move || Ok(check_ready(&ready, &global)?)).await?;
+    let naming = settings.version_naming;
     let disposer: Box<dyn Disposer> = match (pair.deletion, pair.versions.clone()) {
         (DeletionMode::Permanent, _) => Box::new(PermanentDisposer),
         (DeletionMode::Trash, _) => Box::new(TrashDisposer::new(SystemBin)),

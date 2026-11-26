@@ -146,9 +146,13 @@ impl Merger<'_> {
     }
 
     fn shape(&self, source: Option<ScanKind>, destination: Option<ScanKind>) -> Shape {
-        use ScanKind::{Dir, File, Link, Unreadable};
+        use ScanKind::{Dir, File, Filtered, Link, Unreadable};
 
         match (source, destination) {
+            // Whatever the other side has: nothing is done to it
+            (Some(Filtered), _) | (_, Some(Filtered)) => {
+                Shape::skip(NodeKind::Folder, SkipReason::Filtered)
+            }
             (Some(Unreadable { is_dir, message }), _)
             | (_, Some(Unreadable { is_dir, message })) => {
                 let kind = if is_dir {

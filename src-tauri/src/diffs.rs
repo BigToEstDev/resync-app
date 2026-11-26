@@ -293,6 +293,14 @@ impl Diffs {
         }
     }
 
+    /// [`Self::discard`] for every profile - what is not scanned has changed for all of them.
+    pub fn discard_all(&mut self) {
+        let profiles: Vec<ProfileId> = self.slots.keys().copied().collect();
+        for profile in profiles {
+            self.discard(profile);
+        }
+    }
+
     fn ready_mut(
         &mut self,
         profile: ProfileId,
@@ -350,6 +358,7 @@ mod tests {
         };
         build(
             &pair,
+            &[],
             &TimeSizeComparer,
             &CancelToken::new(),
             &AtomicU64::new(0),

@@ -1,10 +1,9 @@
-use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use super::ProfileError;
-use crate::fs_name::name_key;
+use crate::fs_name::{Relation, path_key, relation};
 use crate::sync::DeletionMode;
 
 /// Which way the files go.
@@ -32,6 +31,8 @@ pub struct SyncPair {
     pub deletion: DeletionMode,
     /// The versions folder - used with [`DeletionMode::Versioning`], kept while another mode is chosen.
     pub versions: Option<PathBuf>,
+    /// The folders not synced, from the root of the pair - on both sides ([`crate::filter`]).
+    pub filter: Vec<PathBuf>,
 }
 
 impl Default for SyncPair {
@@ -43,6 +44,7 @@ impl Default for SyncPair {
             show_diff: true,
             deletion: DeletionMode::default(),
             versions: None,
+            filter: Vec::new(),
         }
     }
 }
@@ -56,58 +58,46 @@ impl SyncPair {
         }
     }
 
+    /// The folders of the filter are relative to the root, under it ([`ProfileError::InvalidFilter`]).
     /// The two folders may not be one folder, nor one inside the other: syncing them would copy a folder
     /// into itself or delete what it copies. The versions folder in use - the same with each of them: the
     /// versions would be synced, or the folders moved into the versions.
     pub fn validate(&self) -> Result<(), ProfileError> {
-        let source = self.source.as_deref().map(normalized);
-        let destination = self.destination.as_deref().map(normalized);
+        let source = self.source.as_deref().map(path_key);
+        let destination = self.destination.as_deref().map(path_key);
 
         if let (Some(source), Some(destination)) = (&source, &destination) {
             match relation(source, destination) {
                 Relation::Same => return Err(ProfileError::SamePath),
-                Relation::Nested => return Err(ProfileError::NestedPath),
+                Relation::Inside | Relation::Holds => return Err(ProfileError::NestedPath),
                 Relation::Apart => {}
             }
         }
-        if let Some(versions) = self.versions_in_use().map(normalized) {
+        if let Some(versions) = self.versions_in_use().map(path_key) {
             for side in [&source, &destination].into_iter().flatten() {
                 match relation(&versions, side) {
                     Relation::Same => return Err(ProfileError::VersionsSamePath),
-                    Relation::Nested => return Err(ProfileError::VersionsNestedPath),
+                    Relation::Inside | Relation::Holds => {
+                        return Err(ProfileError::VersionsNestedPath);
+                    }
                     Relation::Apart => {}
                 }
             }
+        }
+        if !self.filter.iter().all(|folder| is_inside_root(folder)) {
+            return Err(ProfileError::InvalidFilter);
         }
         Ok(())
     }
 }
 
-enum Relation {
-    Same,
-    /// One inside the other, either way.
-    Nested,
-    Apart,
-}
-
-fn relation(a: &[OsString], b: &[OsString]) -> Relation {
-    if a == b {
-        Relation::Same
-    } else if a.starts_with(b) || b.starts_with(a) {
-        Relation::Nested
-    } else {
-        Relation::Apart
-    }
-}
-
-/// The parts of a path for comparing it: without `.` and trailing separators, and without the case where
-/// the file system ignores it (Windows, macOS). Lexical only - the folders may be on a drive that is not
-/// connected now.
-fn normalized(path: &Path) -> Vec<OsString> {
-    path.components()
+/// A folder of the filter of a pair: under its root, never the root itself nor out of it.
+fn is_inside_root(folder: &Path) -> bool {
+    let mut parts = folder
+        .components()
         .filter(|c| !matches!(c, Component::CurDir))
-        .map(|c| name_key(c.as_os_str()))
-        .collect()
+        .peekable();
+    parts.peek().is_some() && parts.all(|c| matches!(c, Component::Normal(_)))
 }
 
 #[cfg(test)]
@@ -223,6 +213,25 @@ mod tests {
     }
 
     #[test]
+    fn the_filter_holds_only_folders_under_the_root() {
+        let with_filter = |folder: &str| SyncPair {
+            filter: vec![folder.into()],
+            ..pair("/data/docs", "/backup/docs")
+        };
+        assert!(with_filter("cache").validate().is_ok());
+        assert!(with_filter("./a/b").validate().is_ok());
+        for folder in ["", ".", "..", "a/../b", "/data/docs/cache"] {
+            assert!(
+                matches!(
+                    with_filter(folder).validate(),
+                    Err(ProfileError::InvalidFilter)
+                ),
+                "{folder}"
+            );
+        }
+    }
+
+    #[test]
     fn missing_fields_read_as_empty_one_way_with_the_differences_shown_to_the_trash() {
         let pair: SyncPair = serde_json::from_str("{}").unwrap();
         assert_eq!(pair, SyncPair::default());
@@ -230,6 +239,7 @@ mod tests {
         assert!(pair.show_diff);
         assert_eq!(pair.deletion, DeletionMode::Trash);
         assert_eq!(pair.versions, None);
+        assert!(pair.filter.is_empty());
     }
 
     #[test]

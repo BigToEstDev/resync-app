@@ -282,6 +282,7 @@ mod tests {
             show_diff: false,
             deletion: DeletionMode::Versioning,
             versions: Some("/versions/docs".into()),
+            filter: vec!["cache".into()],
         };
 
         let updated = profiles.update_sync(docs.id, sync.clone()).unwrap();

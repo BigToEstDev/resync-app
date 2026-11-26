@@ -1,6 +1,6 @@
 //! Building the diff of a pair of folders: both are scanned at once, then matched.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
 
@@ -8,18 +8,21 @@ use super::merge::merge;
 use super::scan::{ScanDir, scan};
 use super::{Comparer, DiffError, DiffTree, Roots};
 use crate::cancel::CancelToken;
+use crate::filter::SideFilter;
 use crate::profile::{NotReady, SyncPair, check_ready};
 
 /// Scans the source and the destination of `pair` - each in its own thread - and matches them into the
 /// tree of the result. Nothing is scanned unless the pair is ready ([`check_ready`]): every folder chosen
-/// and there. `scanned` counts the entries read on both sides, for the progress; `cancel` stops both scans.
+/// and there, none in the global filter `global`. The folders of the filters - `global` and the pair's
+/// own - are not looked into. `scanned` counts the entries read on both sides, for the progress; `cancel` stops both scans.
 pub fn build(
     pair: &SyncPair,
+    global: &[PathBuf],
     comparer: &dyn Comparer,
     cancel: &CancelToken,
     scanned: &AtomicU64,
 ) -> Result<DiffTree, DiffError> {
-    check_ready(pair)?;
+    check_ready(pair, global)?;
     let (Some(source_root), Some(destination_root)) = (&pair.source, &pair.destination) else {
         return Err(NotReady::NotChosen.into());
     };
@@ -28,7 +31,8 @@ pub fn build(
     let failed = AtomicBool::new(false);
     let stop = || cancel.is_cancelled() || failed.load(Ordering::Relaxed);
     let scan_side = |root: &Path| {
-        let result = scan(root, &stop, scanned);
+        let filter = SideFilter::new(root, global, &pair.filter);
+        let result = scan(root, &filter, &stop, scanned);
         if result.is_err() {
             failed.store(true, Ordering::Relaxed);
         }

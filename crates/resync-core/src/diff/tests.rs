@@ -42,8 +42,14 @@ impl Fixture {
     }
 
     fn build(&self) -> Result<DiffTree, DiffError> {
+        self.build_with(&self.pair(), &[])
+    }
+
+    /// `global` - the global filter.
+    fn build_with(&self, pair: &SyncPair, global: &[PathBuf]) -> Result<DiffTree, DiffError> {
         build(
-            &self.pair(),
+            pair,
+            global,
             &TimeSizeComparer,
             &CancelToken::new(),
             &AtomicU64::new(0),
@@ -289,6 +295,7 @@ fn nothing_is_scanned_unless_the_pair_is_ready() {
     let build_of = |pair: &SyncPair| {
         build(
             pair,
+            &[],
             &TimeSizeComparer,
             &CancelToken::new(),
             &AtomicU64::new(0),
@@ -335,7 +342,13 @@ fn a_cancelled_build_stops() {
     let cancel = CancelToken::new();
     cancel.cancel();
 
-    let result = build(&f.pair(), &TimeSizeComparer, &cancel, &AtomicU64::new(0));
+    let result = build(
+        &f.pair(),
+        &[],
+        &TimeSizeComparer,
+        &cancel,
+        &AtomicU64::new(0),
+    );
 
     assert!(matches!(result, Err(DiffError::Cancelled)));
 }
@@ -347,7 +360,14 @@ fn the_progress_counts_both_sides() {
     write(&f.destination, "c.txt", "c", 0);
     let scanned = AtomicU64::new(0);
 
-    build(&f.pair(), &TimeSizeComparer, &CancelToken::new(), &scanned).unwrap();
+    build(
+        &f.pair(),
+        &[],
+        &TimeSizeComparer,
+        &CancelToken::new(),
+        &scanned,
+    )
+    .unwrap();
 
     assert_eq!(scanned.load(Ordering::Relaxed), 3);
 }
@@ -394,4 +414,43 @@ fn a_node_is_serialized_as_the_ui_reads_it() {
         skip,
         serde_json::json!({ "type": "skip", "reason": "unreadable", "message": "denied" })
     );
+}
+
+#[test]
+fn a_folder_of_a_filter_is_shown_but_not_looked_into() {
+    let f = Fixture::new();
+    write(&f.source, "own/a.txt", "a", 0);
+    write(&f.destination, "own/b.txt", "b", 0);
+    write(&f.source, "docs/cache/c.txt", "c", 0);
+    write(&f.destination, "global/d.txt", "d", 0);
+    write(&f.source, "docs/e.txt", "e", 0);
+    let pair = SyncPair {
+        filter: vec![PathBuf::from("own")],
+        ..f.pair()
+    };
+    let global = [
+        f.source.join("docs").join("cache"),
+        f.destination.join("global"),
+    ];
+
+    let tree = f.build_with(&pair, &global).unwrap();
+
+    for path in ["own", "docs/cache", "global"] {
+        let node = find(&tree, path);
+        assert_eq!(node.action(), &Action::Skip(SkipReason::Filtered), "{path}");
+        assert!(names(&tree, node.id(), true).is_empty(), "{path}");
+    }
+    assert_eq!(find(&tree, "docs/e.txt").action(), &Action::Add);
+    // Not a problem to look at: only the new file and its folder are counted
+    assert_eq!(tree.root().changes().add, 2);
+    assert_eq!(tree.root().changes().skip, 0);
+}
+
+#[test]
+fn a_side_in_the_global_filter_is_not_scanned() {
+    let f = Fixture::new();
+    assert!(matches!(
+        f.build_with(&f.pair(), std::slice::from_ref(&f.source)),
+        Err(DiffError::NotReady(NotReady::SourceFiltered))
+    ));
 }

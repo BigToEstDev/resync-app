@@ -33,6 +33,8 @@ pub struct Settings {
     pub deletion: DeletionMode,
     /// How the files in a versions folder are named.
     pub version_naming: VersionNaming,
+    /// The folders not synced in any profile - absolute paths ([`crate::filter`]).
+    pub filter: Vec<PathBuf>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -90,6 +92,7 @@ mod tests {
         assert_eq!(settings.language, None);
         assert_eq!(settings.deletion, DeletionMode::Trash);
         assert_eq!(settings.version_naming, VersionNaming::TimestampFolder);
+        assert!(settings.filter.is_empty());
     }
 
     #[test]
@@ -100,6 +103,7 @@ mod tests {
             language: Some("ru".into()),
             deletion: DeletionMode::Versioning,
             version_naming: VersionNaming::TimestampFile,
+            filter: vec![PathBuf::from("/data/cache")],
         };
 
         store(&dir).save(&settings).unwrap();

@@ -36,14 +36,21 @@ impl Fixture {
     }
 
     fn build(&self) -> DiffTree {
+        self.build_filtered(Vec::new())
+    }
+
+    /// With `filter` - the pair's own filter.
+    fn build_filtered(&self, filter: Vec<PathBuf>) -> DiffTree {
         let pair = SyncPair {
             source: Some(self.source.clone()),
             destination: Some(self.destination.clone()),
             direction: SyncDirection::OneWay,
+            filter,
             ..SyncPair::default()
         };
         build(
             &pair,
+            &[],
             &TimeSizeComparer,
             &CancelToken::new(),
             &AtomicU64::new(0),
@@ -651,4 +658,19 @@ fn a_copy_leaves_no_temporary_files() {
     assert_eq!(copied, (CHUNK_SIZE * 2 + 5) as u64);
     assert_eq!(listing(&f.destination), ["big.bin"]);
     assert!(!listing(&f.destination)[0].starts_with(TEMP_PREFIX));
+}
+
+#[test]
+fn a_folder_of_the_filter_is_left_alone_on_both_sides() {
+    let f = Fixture::new();
+    write(&f.source, "cache/new.txt", "new", 0);
+    write(&f.destination, "cache/old.txt", "old", 0);
+    write(&f.source, "a.txt", "a", 0);
+
+    let tree = f.build_filtered(vec![PathBuf::from("cache")]);
+    f.sync(&tree, &Selection::new(&tree)).unwrap();
+
+    assert_eq!(read(&f.dest("a.txt")), "a");
+    assert_eq!(read(&f.dest("cache/old.txt")), "old");
+    assert!(!f.dest("cache/new.txt").exists());
 }

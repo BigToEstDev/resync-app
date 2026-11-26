@@ -2,9 +2,11 @@ import { LoaderCircle, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useDelayedFlag } from "@/hooks/useDelayedFlag";
+import { cn } from "@/lib/utils";
 
 import { filterFailureText } from "./filterFailureText";
 import type { FilterProcessor } from "./FilterProcessor";
@@ -14,9 +16,10 @@ import type { FilterState } from "./FilterState";
 const BUSY_LOOK_DELAY_MS = 300;
 
 /**
- * The folders of a filter as a list, like the PATH of Windows: a row per folder with «Delete», «Add» under
- * the list; when empty - `emptyText`. The inherited folders - under it, only to read, with where to
- * change them (`inheritedHint`). `disabled` - nothing may change now.
+ * The folders of a filter as a list, like the PATH of Windows: a row per folder with «Delete»; when empty -
+ * `emptyText`. The inherited folders - under it, only to read, with where to change them
+ * (`inheritedHint`). «Add» with the reason of a refusal - at the bottom, always in sight: in a bounded
+ * height (`className`, a flex column) only the folders scroll. `disabled` - nothing may change now.
  */
 export function FilterListView({
   state,
@@ -24,12 +27,14 @@ export function FilterListView({
   emptyText,
   inheritedHint,
   disabled = false,
+  className,
 }: {
   state: FilterState;
   processor: FilterProcessor;
   emptyText: string;
   inheritedHint?: string;
   disabled?: boolean;
+  className?: string;
 }) {
   const { t } = useTranslation(["filter", "card", "common"]);
   const busyLook = useDelayedFlag(state.adding || state.removing !== null, BUSY_LOOK_DELAY_MS);
@@ -57,42 +62,68 @@ export function FilterListView({
   const locked = disabled || busyLook;
 
   return (
-    <div className="grid gap-3">
-      <ul className="grid gap-1 rounded-lg border border-border p-1">
-        {state.folders.length === 0 && (
-          <li className="px-2 py-2 text-sm text-muted-foreground">{emptyText}</li>
-        )}
-        {state.folders.map((folder) => (
-          <li
-            key={folder}
-            className="flex min-h-9 items-center gap-2 rounded-md pl-2 hover:bg-muted"
-          >
-            <span className="min-w-0 flex-1 truncate text-sm" title={folder}>
-              {folder}
-            </span>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("common:action_delete")}
-                  disabled={locked}
-                  onClick={() => void processor.remove(folder)}
-                >
-                  {state.removing === folder && busyLook ? (
-                    <LoaderCircle className="animate-spin" />
-                  ) : (
-                    <Trash2 />
-                  )}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{t("common:action_delete")}</TooltipContent>
-            </Tooltip>
-          </li>
-        ))}
-      </ul>
+    <div className={cn("flex min-h-0 flex-col gap-3", className)}>
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="grid gap-3">
+          <ul className="grid gap-1 rounded-lg border border-border p-1">
+            {state.folders.length === 0 && (
+              <li className="px-2 py-2 text-sm text-muted-foreground">{emptyText}</li>
+            )}
+            {state.folders.map((folder) => (
+              <li
+                key={folder}
+                className="flex min-h-9 items-center gap-2 rounded-md pl-2 hover:bg-muted"
+              >
+                <span className="min-w-0 flex-1 truncate text-sm" title={folder}>
+                  {folder}
+                </span>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t("common:action_delete")}
+                      disabled={locked}
+                      onClick={() => void processor.remove(folder)}
+                    >
+                      {state.removing === folder && busyLook ? (
+                        <LoaderCircle className="animate-spin" />
+                      ) : (
+                        <Trash2 />
+                      )}
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>{t("common:action_delete")}</TooltipContent>
+                </Tooltip>
+              </li>
+            ))}
+          </ul>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+          {state.inherited.length > 0 && (
+            <div className="grid gap-1">
+              <span className="text-xs tracking-widest text-muted-foreground uppercase">
+                {t("inherited_title")}
+              </span>
+              <ul className="grid gap-1">
+                {state.inherited.map((folder) => (
+                  <li
+                    key={folder}
+                    className="truncate px-2 text-sm text-muted-foreground"
+                    title={folder}
+                  >
+                    {folder}
+                  </li>
+                ))}
+              </ul>
+              {inheritedHint && (
+                <p className="px-2 text-xs text-muted-foreground">{inheritedHint}</p>
+              )}
+            </div>
+          )}
+        </div>
+      </ScrollArea>
+
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <p className="min-w-0 text-sm text-destructive">
           {state.error && filterFailureText(t, state.error)}
         </p>
@@ -101,26 +132,6 @@ export function FilterListView({
           {t("common:action_add")}
         </Button>
       </div>
-
-      {state.inherited.length > 0 && (
-        <div className="grid gap-1">
-          <span className="text-xs tracking-widest text-muted-foreground uppercase">
-            {t("inherited_title")}
-          </span>
-          <ul className="grid gap-1">
-            {state.inherited.map((folder) => (
-              <li
-                key={folder}
-                className="truncate px-2 text-sm text-muted-foreground"
-                title={folder}
-              >
-                {folder}
-              </li>
-            ))}
-          </ul>
-          {inheritedHint && <p className="px-2 text-xs text-muted-foreground">{inheritedHint}</p>}
-        </div>
-      )}
     </div>
   );
 }

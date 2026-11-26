@@ -1,6 +1,14 @@
 /** Why loading or saving the card failed - the `kind` of the command error of the core. */
 export type SyncCardFailureKind =
-  "samePath" | "nestedPath" | "versionsSamePath" | "versionsNestedPath" | "notFound" | "unexpected";
+  | "samePath"
+  | "nestedPath"
+  | "versionsSamePath"
+  | "versionsNestedPath"
+  // The source or the destination is in the global filter
+  | "sourceFiltered"
+  | "destinationFiltered"
+  | "notFound"
+  | "unexpected";
 
 /** `cause` - what the command or the bridge failed with, for the log. */
 export class SyncCardFailure extends Error {

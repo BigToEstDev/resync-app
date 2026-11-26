@@ -11,6 +11,7 @@
   "status_unchanged": "Без изменений",
   "skip_link": "Ссылка: не трогаем",
   "skip_unreadable": "Не удалось прочитать: {{message}}",
+  "skip_filtered": "В фильтре: не синхронизируется",
 
   "changes_label": "Скопировать: {{add}}, удалить: {{delete}}, заменить: {{update}}, пропущено: {{skip}}",
 

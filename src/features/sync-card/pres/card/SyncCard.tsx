@@ -10,6 +10,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProcessor } from "@/core/mvi/useProcessor";
 import { DELETION_MODES, type DeletionMode } from "@/core/sync/Deletion";
+import { ProfileFilterDialog } from "@/features/filter/pres/profile/ProfileFilterDialog";
 import { useDelayedFlag } from "@/hooks/useDelayedFlag";
 
 import { foldersChosen, type CardFolder } from "../../domain/SyncPair";
@@ -72,9 +73,17 @@ function CardBody({
   onBlockedChanged,
 }: CardBodyProps) {
   const { t } = useTranslation(["card", "common", "settings"]);
-  const { syncCard, folderPicker, profileChanges, errorLog } = useAppContainer();
+  const { syncCard, folderPicker, profileChanges, filterChanges, errorLog } = useAppContainer();
   const [state, processor] = useProcessor(
-    () => new SyncCardProcessor(profileId, syncCard, folderPicker, profileChanges, errorLog),
+    () =>
+      new SyncCardProcessor(
+        profileId,
+        syncCard,
+        folderPicker,
+        profileChanges,
+        filterChanges,
+        errorLog,
+      ),
     (effect) => {
       if (effect.type === "pairChanged") onPairChanged?.();
     },
@@ -164,6 +173,17 @@ function CardBody({
           {field("versions")}
         </div>
       )}
+      <FilterRow
+        count={state.pair.filter.length}
+        disabled={busy}
+        onEdit={() => processor.openFilter()}
+      />
+      <ProfileFilterDialog
+        profileId={profileId}
+        open={state.editingFilter}
+        onClose={() => processor.closeFilter()}
+        onChanged={() => void processor.filterChanged()}
+      />
       <ConfirmDialog
         open={state.confirmingNoDiff}
         title={t("no_diff_title")}
@@ -178,6 +198,35 @@ function CardBody({
         onConfirm={() => void processor.confirmPermanent()}
         onClose={() => processor.cancelPermanent()}
       />
+    </div>
+  );
+}
+
+/** The filter of the profile: how many folders it has, «Edit» opens it. */
+function FilterRow({
+  count,
+  disabled,
+  onEdit,
+}: {
+  count: number;
+  disabled: boolean;
+  onEdit: () => void;
+}) {
+  const { t } = useTranslation(["card", "common"]);
+
+  return (
+    <div className="grid gap-2 pt-4">
+      <span className="text-xs tracking-widest text-muted-foreground uppercase">
+        {t("filter_label")}
+      </span>
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-sm text-muted-foreground">
+          {count === 0 ? t("filter_none") : t("filter_count", { count })}
+        </span>
+        <Button variant="outline" size="sm" disabled={disabled} onClick={onEdit}>
+          {t("common:action_edit")}
+        </Button>
+      </div>
     </div>
   );
 }

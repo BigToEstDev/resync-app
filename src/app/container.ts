@@ -5,6 +5,9 @@ import { TauriFolderPicker } from "@/core/dialog/TauriFolderPicker";
 import { ConsoleErrorLog, type ErrorLog } from "@/core/log/ErrorLog";
 import { TauriWindowService } from "@/core/window/TauriWindowService";
 import type { WindowService } from "@/core/window/WindowService";
+import { TauriGlobalFilter } from "@/features/filter/data/TauriGlobalFilter";
+import { TauriProfileFilter } from "@/features/filter/data/TauriProfileFilter";
+import type { FilterList } from "@/features/filter/domain/FilterList";
 import { TauriDiffRepository } from "@/features/diff/data/TauriDiffRepository";
 import { MemoryDiffViewStore } from "@/features/diff/data/MemoryDiffViewStore";
 import { TauriSyncRepository } from "@/features/diff/data/TauriSyncRepository";
@@ -38,6 +41,12 @@ export interface AppContainer {
   profileChanges: Changes;
   syncCard: SyncCardRepository;
   settings: SettingsRepository;
+  /** The folders not synced in any profile. */
+  globalFilter: FilterList;
+  /** The folders of a profile's pair not synced. */
+  profileFilter: (profileId: string) => FilterList;
+  /** The global filter changed: what is scanned is another for every profile - the cards read anew. */
+  filterChanges: Changes;
   diff: DiffRepository;
   diffViews: DiffViewStore;
   sync: SyncRepository;
@@ -55,6 +64,9 @@ export function createAppContainer(): AppContainer {
     profileChanges: new MemoryChanges(),
     syncCard: new TauriSyncCardRepository(),
     settings: new TauriSettingsRepository(),
+    globalFilter: new TauriGlobalFilter(),
+    profileFilter: (profileId) => new TauriProfileFilter(profileId),
+    filterChanges: new MemoryChanges(),
     diff: new TauriDiffRepository(),
     diffViews: new MemoryDiffViewStore(),
     sync: new TauriSyncRepository(),

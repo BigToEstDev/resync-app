@@ -11,6 +11,7 @@
   "action_edit": "Edit",
   "action_delete": "Delete",
   "action_create": "Create",
+  "action_add": "Add",
   "action_retry": "Retry",
 
   "error_unexpected": "Something went wrong. Please try again."

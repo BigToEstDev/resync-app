@@ -5,6 +5,7 @@
 
 pub mod cancel;
 pub mod diff;
+pub mod filter;
 pub mod fs_name;
 pub mod profile;
 pub mod session;

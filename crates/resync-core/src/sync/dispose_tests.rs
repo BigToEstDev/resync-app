@@ -123,6 +123,7 @@ impl Folders {
         };
         let tree = build(
             &pair,
+            &[],
             &TimeSizeComparer,
             &CancelToken::new(),
             &AtomicU64::new(0),

@@ -11,6 +11,7 @@
   "status_unchanged": "Unchanged",
   "skip_link": "A link: left as it is",
   "skip_unreadable": "Could not be read: {{message}}",
+  "skip_filtered": "In the filter: not synced",
 
   "changes_label": "Copied: {{add}}, deleted: {{delete}}, replaced: {{update}}, skipped: {{skip}}",
 

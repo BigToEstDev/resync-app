@@ -21,6 +21,8 @@ export interface SyncCardState {
   confirmingNoDiff: boolean;
   /** «Delete for good» is asked for: the confirmation is open. */
   confirmingPermanent: boolean;
+  /** The filter of the profile is open. */
+  editingFilter: boolean;
   error: SyncCardError | null;
 }
 
@@ -31,5 +33,6 @@ export const initialSyncCardState: SyncCardState = {
   saving: false,
   confirmingNoDiff: false,
   confirmingPermanent: false,
+  editingFilter: false,
   error: null,
 };

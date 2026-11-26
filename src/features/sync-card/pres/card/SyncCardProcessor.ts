@@ -4,7 +4,7 @@ import type { ErrorLog } from "@/core/log/ErrorLog";
 import type { DeletionMode } from "@/core/sync/Deletion";
 import { ScreenContainer, type Processor } from "@/core/mvi/ScreenContainer";
 
-import { syncCardFailureKind } from "../../domain/SyncCardFailure";
+import { syncCardFailureKind, type SyncCardFailureKind } from "../../domain/SyncCardFailure";
 import type { SyncCardRepository } from "../../domain/SyncCardRepository";
 import {
   samePair,
@@ -16,48 +16,101 @@ import {
   type CardFolder,
   type SyncPair,
 } from "../../domain/SyncPair";
-import { initialSyncCardState, type SyncCardEffect, type SyncCardState } from "./SyncCardState";
+import {
+  initialSyncCardState,
+  type SyncCardEffect,
+  type SyncCardError,
+  type SyncCardState,
+} from "./SyncCardState";
+
+/** The field a refusal of the global filter is about, whatever change it came with. */
+const FILTERED_FIELDS: Partial<Record<SyncCardFailureKind, CardFolder>> = {
+  sourceFiltered: "source",
+  destinationFiltered: "destination",
+};
 
 /**
  * The card of one profile: its two folders, the way between them, whether the differences are shown
- * before the sync, where the deleted files go. Every change is saved at once and shown as the core saved
- * it; a refused one leaves the card as it was, with the reason. Changed elsewhere (`Changes`, the
- * settings) - read anew.
+ * before the sync, where the deleted files go, its filter. Every change is saved at once and shown as the
+ * core saved it; a refused one leaves the card as it was, with the reason. Changed elsewhere (`Changes`,
+ * the settings) - read anew; the global filter changed (`filterChanges`) - read anew, and what was
+ * compared is no longer it. A folder in the global filter is an error under it.
  */
 export class SyncCardProcessor implements Processor<SyncCardState, SyncCardEffect> {
   readonly container = new ScreenContainer<SyncCardState, SyncCardEffect>(initialSyncCardState);
-  private unsubscribe: (() => void) | null = null;
+  private unsubscribe: (() => void)[] = [];
 
   constructor(
     private readonly profileId: string,
     private readonly repository: SyncCardRepository,
     private readonly folderPicker: FolderPicker,
     private readonly changes: Changes,
+    private readonly filterChanges: Changes,
     private readonly errorLog: ErrorLog,
   ) {}
 
   start(): void {
-    this.unsubscribe?.();
-    this.unsubscribe = this.changes.subscribe(() => void this.load());
+    this.stop();
+    this.unsubscribe = [
+      this.changes.subscribe(() => void this.load()),
+      this.filterChanges.subscribe(() => void this.filterChanged()),
+    ];
     void this.load();
   }
 
   stop(): void {
-    this.unsubscribe?.();
-    this.unsubscribe = null;
+    this.unsubscribe.forEach((unsubscribe) => unsubscribe());
+    this.unsubscribe = [];
   }
 
   load(): Promise<void> {
     this.container.reduce((s) => ({ ...s, status: "loading", error: null }));
+    return this.read();
+  }
+
+  openFilter(): void {
+    if (!this.idle()) return;
+    this.container.reduce((s) => ({ ...s, editingFilter: true }));
+  }
+
+  closeFilter(): void {
+    this.container.reduce((s) => ({ ...s, editingFilter: false }));
+  }
+
+  /** A filter was saved changed - the profile's or the global one: what was compared is no longer it. */
+  filterChanged(): Promise<void> {
+    this.container.post({ type: "pairChanged" });
+    // Read anew in place: the filter dialog, open over the card, stays
+    if (this.container.state.status !== "ready") return this.load();
+    return this.read();
+  }
+
+  /** The pair and whether a folder of it is in the global filter. */
+  private read(): Promise<void> {
     return this.container.launch(async (scope) => {
       try {
         const pair = await this.repository.get(this.profileId);
-        scope.reduce((s) => ({ ...s, status: "ready", pair }));
+        const error = await this.filterError();
+        scope.reduce((s) => ({ ...s, status: "ready", pair, error }));
       } catch (error) {
         this.errorLog.unexpected("syncCard.load", error);
         scope.reduce((s) => ({ ...s, status: "failed" }));
       }
     });
+  }
+
+  /** A folder of the pair in the global filter; a check that failed otherwise blocks nothing. */
+  private async filterError(): Promise<SyncCardError | null> {
+    try {
+      await this.repository.checkFilter(this.profileId);
+      return null;
+    } catch (error) {
+      const kind = syncCardFailureKind(error);
+      const field = FILTERED_FIELDS[kind];
+      if (field) return { field, kind };
+      this.errorLog.unexpected("syncCard.checkFilter", error);
+      return null;
+    }
   }
 
   /** A side of the pair or the versions folder; the dialog opens at the current one. */
@@ -162,7 +215,11 @@ export class SyncCardProcessor implements Processor<SyncCardState, SyncCardEffec
       } catch (error) {
         const kind = syncCardFailureKind(error);
         if (kind === "unexpected") this.errorLog.unexpected("syncCard.save", error);
-        scope.reduce((s) => ({ ...s, saving: false, error: { field, kind } }));
+        scope.reduce((s) => ({
+          ...s,
+          saving: false,
+          error: { field: FILTERED_FIELDS[kind] ?? field, kind },
+        }));
       }
     });
   }

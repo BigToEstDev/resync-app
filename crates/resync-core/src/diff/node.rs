@@ -64,6 +64,8 @@ pub enum SkipReason {
     Link,
     /// The entry or the content of the folder could not be read; the message is the system's.
     Unreadable { message: String },
+    /// A folder of a filter ([`crate::filter`]), on either side: not looked into, nothing done to it.
+    Filtered,
 }
 
 /// What the sync does to a node, the source to the destination.
@@ -96,8 +98,9 @@ impl ChangeCounts {
             Action::Add => self.add += 1,
             Action::Delete => self.delete += 1,
             Action::Update => self.update += 1,
+            // Not a problem to look at: the user chose it
+            Action::Skip(SkipReason::Filtered) | Action::Unchanged => {}
             Action::Skip(_) => self.skip += 1,
-            Action::Unchanged => {}
         }
     }
 
@@ -173,6 +176,10 @@ impl DiffNode {
     /// Whether the node is in the tree when the unchanged ones are hidden: changed itself, or a folder
     /// with changes inside.
     pub fn has_changes(&self) -> bool {
-        self.action != Action::Unchanged || !self.changes.is_empty()
+        // A folder of a filter is shown with the unchanged ones: wherever it is, not only at the top
+        !matches!(
+            self.action,
+            Action::Unchanged | Action::Skip(SkipReason::Filtered)
+        ) || !self.changes.is_empty()
     }
 }

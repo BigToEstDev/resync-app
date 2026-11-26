@@ -9,6 +9,8 @@ const KNOWN_KINDS: readonly SyncCardFailureKind[] = [
   "nestedPath",
   "versionsSamePath",
   "versionsNestedPath",
+  "sourceFiltered",
+  "destinationFiltered",
   "notFound",
 ];
 
@@ -35,5 +37,9 @@ export class TauriSyncCardRepository implements SyncCardRepository {
   async update(profileId: string, pair: SyncPair): Promise<SyncPair> {
     const profile = await call<ProfileDto>("profile_update_sync", { id: profileId, sync: pair });
     return profile.sync;
+  }
+
+  checkFilter(profileId: string): Promise<void> {
+    return call<void>("profile_filter_check", { id: profileId });
   }
 }

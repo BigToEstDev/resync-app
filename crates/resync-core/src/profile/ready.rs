@@ -1,5 +1,5 @@
 //! Whether a profile may be scanned or synced now: every folder it names is chosen, is there and is a
-//! folder. Nothing is created - every folder is the user's choice; a folder gone since (a drive taken
+//! folder, the source and the destination are not in the global filter. Nothing is created - every folder is the user's choice; a folder gone since (a drive taken
 //! out) stops the scan and the sync before they start.
 
 use std::fs;
@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 use super::{ProfileError, SyncPair};
+use crate::filter::{PairFiltered, check_pair};
 use crate::sync::DeletionMode;
 
 /// Why the profile may not be scanned or synced now.
@@ -32,6 +33,10 @@ pub enum NotReady {
     VersionsMissing,
     #[error("the versions folder is not a folder")]
     VersionsNotFolder,
+    #[error("the source folder is in the global filter")]
+    SourceFiltered,
+    #[error("the destination folder is in the global filter")]
+    DestinationFiltered,
     #[error("the folder {path} could not be read: {source}")]
     Unreadable {
         path: PathBuf,
@@ -40,8 +45,9 @@ pub enum NotReady {
     },
 }
 
-/// Checks the pair before a scan or a sync: chosen, valid ([`SyncPair::validate`]), every folder there.
-pub fn check_ready(pair: &SyncPair) -> Result<(), NotReady> {
+/// Checks the pair before a scan or a sync: chosen, valid ([`SyncPair::validate`]), not in the global
+/// filter `global` ([`check_pair`]), every folder there.
+pub fn check_ready(pair: &SyncPair, global: &[PathBuf]) -> Result<(), NotReady> {
     let (Some(source), Some(destination)) = (&pair.source, &pair.destination) else {
         return Err(NotReady::NotChosen);
     };
@@ -54,6 +60,10 @@ pub fn check_ready(pair: &SyncPair) -> Result<(), NotReady> {
         DeletionMode::Permanent | DeletionMode::Trash => None,
     };
     pair.validate()?;
+    check_pair(pair, global).map_err(|side| match side {
+        PairFiltered::Source => NotReady::SourceFiltered,
+        PairFiltered::Destination => NotReady::DestinationFiltered,
+    })?;
 
     folder(source, NotReady::SourceMissing, NotReady::SourceNotFolder)?;
     folder(
@@ -123,7 +133,7 @@ mod tests {
             DeletionMode::Trash,
             DeletionMode::Versioning,
         ] {
-            assert!(check_ready(&f.pair(deletion)).is_ok());
+            assert!(check_ready(&f.pair(deletion), &[]).is_ok());
         }
     }
 
@@ -133,12 +143,12 @@ mod tests {
         let mut pair = f.pair(DeletionMode::Versioning);
         pair.versions = None;
         assert!(matches!(
-            check_ready(&pair),
+            check_ready(&pair, &[]),
             Err(NotReady::VersionsNotChosen)
         ));
 
         pair.destination = None;
-        assert!(matches!(check_ready(&pair), Err(NotReady::NotChosen)));
+        assert!(matches!(check_ready(&pair, &[]), Err(NotReady::NotChosen)));
     }
 
     #[test]
@@ -147,7 +157,7 @@ mod tests {
         let mut pair = f.pair(DeletionMode::Versioning);
         pair.versions = pair.destination.clone();
         assert!(matches!(
-            check_ready(&pair),
+            check_ready(&pair, &[]),
             Err(NotReady::Invalid(ProfileError::VersionsSamePath))
         ));
     }
@@ -162,7 +172,7 @@ mod tests {
             let f = Folders::new();
             fs::remove_dir(f.root.join(name)).unwrap();
 
-            let error = check_ready(&f.pair(DeletionMode::Versioning)).unwrap_err();
+            let error = check_ready(&f.pair(DeletionMode::Versioning), &[]).unwrap_err();
 
             assert_eq!(format!("{error:?}"), expected);
             assert!(!f.root.join(name).exists());
@@ -180,7 +190,7 @@ mod tests {
             fs::remove_dir(f.root.join(name)).unwrap();
             fs::write(f.root.join(name), "a file").unwrap();
 
-            let error = check_ready(&f.pair(DeletionMode::Versioning)).unwrap_err();
+            let error = check_ready(&f.pair(DeletionMode::Versioning), &[]).unwrap_err();
 
             assert_eq!(format!("{error:?}"), expected);
         }
@@ -190,7 +200,17 @@ mod tests {
     fn the_versions_folder_of_another_mode_is_not_looked_at() {
         let f = Folders::new();
         fs::remove_dir(f.root.join("versions")).unwrap();
-        assert!(check_ready(&f.pair(DeletionMode::Trash)).is_ok());
-        assert!(check_ready(&f.pair(DeletionMode::Permanent)).is_ok());
+        assert!(check_ready(&f.pair(DeletionMode::Trash), &[]).is_ok());
+        assert!(check_ready(&f.pair(DeletionMode::Permanent), &[]).is_ok());
+    }
+
+    #[test]
+    fn a_side_in_the_global_filter_is_not_ready() {
+        let f = Folders::new();
+        let pair = f.pair(DeletionMode::Trash);
+        let error = check_ready(&pair, &[f.root.join("destination")]).unwrap_err();
+        assert_eq!(format!("{error:?}"), "DestinationFiltered");
+        let error = check_ready(&pair, std::slice::from_ref(&f.root)).unwrap_err();
+        assert_eq!(format!("{error:?}"), "SourceFiltered");
     }
 }

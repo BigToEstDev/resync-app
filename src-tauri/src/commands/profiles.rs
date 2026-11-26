@@ -1,7 +1,9 @@
+use resync_core::filter::check_pair;
 use resync_core::profile::{PresetId, Profile, ProfileId, SyncPair};
 use resync_core::sync::DeletionMode;
 use tauri::State;
 
+use crate::commands::filter::global_filter;
 use crate::error::CommandError;
 use crate::state::{AppState, blocking, lock};
 
@@ -114,8 +116,9 @@ pub async fn profile_get(state: State<'_, AppState>, id: String) -> Result<Profi
     blocking(move || Ok(lock(&presets).profiles().get(id)?)).await
 }
 
-/// Replaces the folders, the direction and how the sync goes; `samePath` / `nestedPath` /
+/// Replaces the folders, the direction and how the sync goes - not the filter; `samePath` / `nestedPath` /
 /// `versionsSamePath` / `versionsNestedPath` when they may not be synced,
+/// `sourceFiltered` / `destinationFiltered` when a folder is in the global filter,
 /// `syncBusy` while the profile is synced.
 #[tauri::command]
 pub async fn profile_update_sync(
@@ -125,8 +128,18 @@ pub async fn profile_update_sync(
 ) -> Result<Profile, CommandError> {
     let id = parse_profile(&id)?;
     lock(&state.diffs).not_syncing(id)?;
+    let global = global_filter(&state).await?;
+    check_pair(&sync, &global)?;
     let presets = state.presets.clone();
-    blocking(move || Ok(lock(&presets).profiles().update_sync(id, sync)?)).await
+    blocking(move || {
+        let presets = lock(&presets);
+        // The filter is changed only folder by folder (`profile_filter_add` / `profile_filter_remove`)
+        let filter = presets.profiles().get(id)?.sync.filter;
+        Ok(presets
+            .profiles()
+            .update_sync(id, SyncPair { filter, ..sync })?)
+    })
+    .await
 }
 
 pub fn parse_profile(raw: &str) -> Result<ProfileId, CommandError> {

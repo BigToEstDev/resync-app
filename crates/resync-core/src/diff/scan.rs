@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use walkdir::WalkDir;
 
 use super::{DiffError, FileMeta};
+use crate::filter::SideFilter;
 use crate::fs_name::name_key;
 
 /// The content of a folder, by [`name_key`] - so that the two sides are matched as the file system does.
@@ -28,6 +29,8 @@ pub(super) enum ScanKind {
     File(FileMeta),
     Dir(ScanDir),
     Link,
+    /// A folder of the filter: its content is not read.
+    Filtered,
     /// A folder whose content, or an entry whose data, could not be read.
     Unreadable {
         is_dir: bool,
@@ -36,15 +39,18 @@ pub(super) enum ScanKind {
 }
 
 /// Reads the folder `root`, which exists. Links are not followed; what cannot be read inside is an
-/// [`ScanKind::Unreadable`] entry, the scan goes on. `scanned` grows by one per entry, for the progress.
+/// [`ScanKind::Unreadable`] entry, the scan goes on; a folder of `filter` is a [`ScanKind::Filtered`]
+/// entry, not looked into. `scanned` grows by one per entry, for the progress.
 pub(super) fn scan(
     root: &Path,
+    filter: &SideFilter,
     stop: &(dyn Fn() -> bool + Sync),
     scanned: &AtomicU64,
 ) -> Result<ScanDir, DiffError> {
     let mut stack = Stack::default();
 
-    for item in WalkDir::new(root).follow_links(false) {
+    let mut walk = WalkDir::new(root).follow_links(false).into_iter();
+    while let Some(item) = walk.next() {
         if stop() {
             return Err(DiffError::Cancelled);
         }
@@ -58,6 +64,9 @@ pub(super) fn scan(
                 let file_type = entry.file_type();
                 let kind = if file_type.is_symlink() {
                     ScanKind::Link
+                } else if file_type.is_dir() && is_filtered(root, entry.path(), filter) {
+                    walk.skip_current_dir();
+                    ScanKind::Filtered
                 } else if file_type.is_dir() {
                     stack.open(entry.path().to_path_buf(), entry.file_name().to_os_string());
                     continue;
@@ -110,6 +119,11 @@ pub(super) fn scan(
             source: io::ErrorKind::NotFound.into(),
         }),
     }
+}
+
+fn is_filtered(root: &Path, path: &Path, filter: &SideFilter) -> bool {
+    path.strip_prefix(root)
+        .is_ok_and(|relative| filter.holds(relative))
 }
 
 fn unreadable(is_dir: bool, error: &io::Error) -> ScanKind {

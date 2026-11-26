@@ -8,6 +8,7 @@ use resync_core::profile::ProfileId;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
+use crate::commands::filter::global_filter;
 use crate::diffs::{DiffReady, NodeView, RunId, Toggled};
 use crate::error::CommandError;
 use crate::progress::while_reporting;
@@ -24,7 +25,7 @@ struct DiffProgress {
     scanned: u64,
 }
 
-/// Scans the profile's folders and keeps their diff, sending [`PROGRESS_EVENT`] meanwhile. A build
+/// Scans the profile's folders - not the folders of the filters - and keeps their diff, sending [`PROGRESS_EVENT`] meanwhile. A build
 /// started for the profile before is cancelled; `cancelled` when this one is cancelled or replaced.
 #[tauri::command]
 pub async fn diff_build(
@@ -35,6 +36,7 @@ pub async fn diff_build(
     let id = ProfileId::parse(&id).ok_or(CommandError::NotFound)?;
     let presets = state.presets.clone();
     let pair = blocking(move || Ok(lock(&presets).profiles().get(id)?.sync)).await?;
+    let global = global_filter(&state).await?;
 
     let (run, cancel) = lock(&state.diffs).start(id)?;
     let diffs = state.diffs.clone();
@@ -50,7 +52,7 @@ pub async fn diff_build(
             }
         };
         let result = while_reporting(report, || {
-            build(&pair, &TimeSizeComparer, &cancel, &scanned)
+            build(&pair, &global, &TimeSizeComparer, &cancel, &scanned)
         });
 
         let mut diffs = lock(&diffs);

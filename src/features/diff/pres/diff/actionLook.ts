@@ -1,4 +1,5 @@
 import {
+  Ban,
   Link2,
   Minus,
   Pencil,
@@ -16,21 +17,31 @@ export interface ActionLook {
   text: string;
   /** The background of the whole row; none for a node left as it is. */
   row: string;
+  /** The color of the name; none - as the text is. */
+  name: string;
 }
 
+const SKIP_ICONS = {
+  link: Link2,
+  unreadable: TriangleExclamationPoint,
+  filtered: Ban,
+} as const satisfies Record<Extract<DiffAction, { type: "skip" }>["reason"], LucideIcon>;
+
 const LOOKS: Record<Exclude<ActionType, "skip">, ActionLook> = {
-  add: { icon: Plus, text: "text-diff-added", row: "bg-diff-added/15" },
-  delete: { icon: Minus, text: "text-diff-deleted", row: "bg-diff-deleted/15" },
-  update: { icon: Pencil, text: "text-diff-modified", row: "bg-diff-modified/15" },
-  unchanged: { icon: null, text: "", row: "" },
+  add: { icon: Plus, text: "text-diff-added", row: "bg-diff-added/15", name: "" },
+  delete: { icon: Minus, text: "text-diff-deleted", row: "bg-diff-deleted/15", name: "" },
+  update: { icon: Pencil, text: "text-diff-modified", row: "bg-diff-modified/15", name: "" },
+  unchanged: { icon: null, text: "", row: "", name: "" },
 };
 
 export function actionLook(action: DiffAction): ActionLook {
   if (action.type !== "skip") return LOOKS[action.type];
   return {
-    icon: action.reason === "link" ? Link2 : TriangleExclamationPoint,
+    icon: SKIP_ICONS[action.reason],
     text: "text-muted-foreground",
     row: "",
+    // Left out by the user: grey, the whole row
+    name: action.reason === "filtered" ? "text-muted-foreground" : "",
   };
 }
 

@@ -40,6 +40,8 @@ export interface DiffNode {
   source: FileMeta | null;
   destination: FileMeta | null;
   changes: ChangeCounts;
+  /** `changes` without the excluded - what below it is synced. */
+  included: ChangeCounts;
   hasChildren: boolean;
   /** `null` - nothing to sync in it: no checkbox. */
   check: CheckState | null;
@@ -53,7 +55,7 @@ export interface SyncTotals {
 
 /** The checkboxes changed by a toggle: of the node and the folders above it, the node first. */
 export interface Toggled {
-  nodes: { id: number; check: CheckState | null }[];
+  nodes: { id: number; check: CheckState | null; included: ChangeCounts }[];
   totals: SyncTotals;
 }
 

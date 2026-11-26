@@ -23,12 +23,16 @@ function node(id: number, name: string, check: CheckState | null = "included"): 
     source: null,
     destination: null,
     changes: { add: 1, delete: 0, update: 0, skip: 0 },
+    included: { add: 1, delete: 0, update: 0, skip: 0 },
     hasChildren: true,
     check,
   };
 }
 
 const TOTALS = { items: 3, bytes: 30 };
+
+const counts = (add: number, del = 0) => ({ add, delete: del, update: 0, skip: 0 });
+const NONE = counts(0);
 
 /** A build waits for `finish` / `fail`; the progress is sent by `progress`. Keeps the finished diff. */
 class FakeRepository implements DiffRepository {
@@ -324,6 +328,40 @@ describe("DiffProcessor", () => {
     expect(log.logged).toEqual([]);
   });
 
+  it("a toggle takes the core's counts; inside - none when excluded, all once included", async () => {
+    const { processor, repository } = await started();
+    await built(processor, repository);
+    repository.tree.set(0, [node(1, "docs")]);
+    repository.tree.set(1, [node(2, "sub")]);
+    await processor.children(0);
+    await processor.children(1);
+
+    repository.toggled = {
+      nodes: [
+        { id: 1, check: "excluded", included: NONE },
+        { id: 0, check: "partial", included: counts(2, 1) },
+      ],
+      totals: { items: 3, bytes: 30 },
+    };
+    await processor.toggle(1);
+    expect(processor.container.state.included).toMatchObject({ 0: counts(2, 1), 1: NONE, 2: NONE });
+
+    repository.toggled = {
+      nodes: [
+        { id: 1, check: "included", included: counts(1) },
+        { id: 0, check: "included", included: counts(4, 1) },
+      ],
+      totals: TOTALS,
+    };
+    await processor.toggle(1);
+    // The node inside gets all its counts back - as it came with its folder
+    expect(processor.container.state.included).toMatchObject({
+      0: counts(4, 1),
+      1: counts(1),
+      2: counts(1),
+    });
+  });
+
   it("a toggle takes the core's checkboxes, the nodes inside take the node's", async () => {
     const { processor, repository } = await started();
     await built(processor, repository);
@@ -333,8 +371,8 @@ describe("DiffProcessor", () => {
     await processor.children(1);
     repository.toggled = {
       nodes: [
-        { id: 1, check: "excluded" },
-        { id: 0, check: "partial" },
+        { id: 1, check: "excluded", included: NONE },
+        { id: 0, check: "partial", included: counts(1) },
       ],
       totals: { items: 1, bytes: 10 },
     };
@@ -410,14 +448,20 @@ describe("DiffProcessor", () => {
     const repository = new FakeRepository();
     const { processor, syncs } = await started(repository);
     await built(processor, repository);
-    repository.toggled = { nodes: [{ id: 0, check: "excluded" }], totals: { items: 0, bytes: 0 } };
+    repository.toggled = {
+      nodes: [{ id: 0, check: "excluded", included: NONE }],
+      totals: { items: 0, bytes: 0 },
+    };
     await processor.toggle(0);
 
     expect(processor.canSync()).toBe(false);
     await processor.sync();
     expect(syncs.runs).toEqual([]);
 
-    repository.toggled = { nodes: [{ id: 0, check: "included" }], totals: TOTALS };
+    repository.toggled = {
+      nodes: [{ id: 0, check: "included", included: counts(1) }],
+      totals: TOTALS,
+    };
     await processor.toggle(0);
     void processor.sync();
     await processor.reset();

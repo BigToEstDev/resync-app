@@ -259,6 +259,62 @@ fn including_a_file_includes_its_folder() {
     assert!(selection.is_included(&tree, docs));
 }
 
+/// `(add, delete, update)` of what below a node is synced.
+fn included(tree: &DiffTree, selection: &Selection, path: &str) -> (u64, u64, u64) {
+    let id = if path.is_empty() {
+        NodeId::ROOT
+    } else {
+        id(tree, path)
+    };
+    let c = selection.included_changes(tree, id).unwrap();
+    (c.add, c.delete, c.update)
+}
+
+#[test]
+fn the_included_counts_leave_out_the_excluded_by_their_action() {
+    let f = Fixture::new();
+    write(&f.source, "docs/a.txt", "a", 0);
+    write(&f.source, "docs/b.txt", "b", 0);
+    write(&f.destination, "docs/c.txt", "c", 0);
+    write(&f.source, "docs/d.txt", "new", 0);
+    write(&f.destination, "docs/d.txt", "old!", 0);
+    let tree = f.build();
+    let mut selection = Selection::new(&tree);
+    assert_eq!(included(&tree, &selection, "docs"), (2, 1, 1));
+
+    selection.toggle(&tree, id(&tree, "docs/a.txt"));
+    selection.toggle(&tree, id(&tree, "docs/c.txt"));
+
+    assert_eq!(included(&tree, &selection, "docs"), (1, 0, 1));
+    // The root too - what the header shows
+    assert_eq!(included(&tree, &selection, ""), (1, 0, 1));
+
+    selection.toggle(&tree, id(&tree, "docs/c.txt"));
+    assert_eq!(included(&tree, &selection, "docs"), (1, 1, 1));
+}
+
+#[test]
+fn an_excluded_folder_counts_nothing_above_it_and_all_once_included() {
+    let f = Fixture::new();
+    write(&f.source, "new/a.txt", "a", 0);
+    write(&f.source, "new/b.txt", "b", 0);
+    write(&f.destination, "old/c.txt", "c", 0);
+    let tree = f.build();
+    let mut selection = Selection::new(&tree);
+    let new = id(&tree, "new");
+
+    selection.toggle(&tree, new);
+    // The folder itself and its two files
+    assert_eq!(included(&tree, &selection, ""), (0, 2, 0));
+
+    selection.toggle(&tree, id(&tree, "new/a.txt"));
+    assert_eq!(included(&tree, &selection, ""), (2, 2, 0));
+
+    selection.toggle(&tree, new);
+    assert_eq!(included(&tree, &selection, ""), (3, 2, 0));
+    assert_eq!(included(&tree, &selection, "new"), (2, 0, 0));
+}
+
 #[test]
 fn a_partial_folder_toggles_to_included() {
     let f = Fixture::new();

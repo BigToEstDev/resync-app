@@ -8,7 +8,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import type { ActionType, DiffAction } from "../../domain/DiffNode";
+import type { ActionType, CheckState, DiffAction } from "../../domain/DiffNode";
 
 /** How an action looks in the tree: the icon of the status column, its color, the tint of the row. */
 export interface ActionLook {
@@ -44,9 +44,16 @@ const LEFT_OUT: ActionLook = {
   name: "text-muted-foreground",
 };
 
-/** The look of a node by its action; `excluded` - unchecked by the user, whatever its action. */
-export function actionLook(action: DiffAction, excluded = false): ActionLook {
-  if (excluded) return LEFT_OUT;
+/** A folder to delete with something excluded inside: it stays - only what is included goes. */
+const KEPT: ActionLook = { icon: null, text: "", row: "", name: "" };
+
+/**
+ * The look of a node by its action and its checkbox: excluded - left out, whatever its action; partly
+ * excluded and to delete - kept.
+ */
+export function actionLook(action: DiffAction, check: CheckState | null = null): ActionLook {
+  if (check === "excluded") return LEFT_OUT;
+  if (check === "partial" && action.type === "delete") return KEPT;
   if (action.type !== "skip") return LOOKS[action.type];
   if (action.reason === "filtered") return LEFT_OUT;
   return { icon: SKIP_ICONS[action.reason], text: "text-muted-foreground", row: "", name: "" };

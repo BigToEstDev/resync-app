@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use resync_core::cancel::CancelToken;
-use resync_core::diff::{DiffNode, DiffTree, NodeId};
+use resync_core::diff::{ChangeCounts, DiffNode, DiffTree, NodeId};
 use resync_core::profile::ProfileId;
 use resync_core::sync::{CheckState, Selection, Totals, totals};
 use serde::{Deserialize, Serialize};
@@ -29,7 +29,7 @@ pub enum DiffsError {
     NoSuchNode,
 }
 
-/// A node as the UI shows it: with its checkbox.
+/// A node as the UI shows it: with its checkbox and what below it is synced.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NodeView {
@@ -37,6 +37,22 @@ pub struct NodeView {
     pub node: DiffNode,
     /// `None` - nothing to sync in it, no checkbox.
     pub check: Option<CheckState>,
+    /// Its `changes` without the excluded.
+    pub included: ChangeCounts,
+}
+
+impl NodeView {
+    /// `selection` - none while synced: nothing changes then, the counts are all of it.
+    fn of(tree: &DiffTree, selection: Option<&Selection>, node: &DiffNode) -> Self {
+        let id = node.id();
+        Self {
+            node: node.clone(),
+            check: selection.and_then(|s| s.state(tree, id)),
+            included: selection
+                .and_then(|s| s.included_changes(tree, id))
+                .unwrap_or_else(|| node.changes()),
+        }
+    }
 }
 
 /// A ready diff: its root, how much the sync does, its build.
@@ -62,6 +78,7 @@ pub struct Toggled {
 pub struct NodeCheck {
     pub id: NodeId,
     pub check: Option<CheckState>,
+    pub included: ChangeCounts,
 }
 
 /// What a sync of a profile works with.
@@ -181,10 +198,7 @@ impl Diffs {
             .ok_or(DiffsError::NoSuchNode)?;
         Ok(children
             .into_iter()
-            .map(|child| NodeView {
-                node: child.clone(),
-                check: selection.and_then(|s| s.state(tree, child.id())),
-            })
+            .map(|child| NodeView::of(tree, selection, child))
             .collect())
     }
 
@@ -207,6 +221,7 @@ impl Diffs {
             nodes.push(NodeCheck {
                 id,
                 check: selection.state(tree, id),
+                included: selection.included_changes(tree, id).unwrap_or_default(),
             });
             current = tree.parent(id);
         }
@@ -327,10 +342,7 @@ impl Diffs {
 
 fn ready_view(run: RunId, tree: &DiffTree, selection: &Selection) -> DiffReady {
     DiffReady {
-        root: NodeView {
-            node: tree.root().clone(),
-            check: selection.state(tree, NodeId::ROOT),
-        },
+        root: NodeView::of(tree, Some(selection), tree.root()),
         totals: totals(tree, selection),
         run,
     }
@@ -437,10 +449,18 @@ mod tests {
         let run = ready(&mut diffs, profile);
         let child = first_child(&diffs, profile);
 
+        let root_before = diffs.ready(profile).unwrap().root.included;
         let toggled = diffs.toggle(profile, run, child.node.id()).unwrap();
 
         assert_eq!(toggled.nodes[0].check, Some(CheckState::Excluded));
-        assert_eq!(toggled.nodes.last().unwrap().id, NodeId::ROOT);
+        let root = toggled.nodes.last().unwrap();
+        assert_eq!(root.id, NodeId::ROOT);
+        // What the child held, and the child itself, are not synced now
+        assert_eq!(
+            root.included.add,
+            root_before.add - child.node.changes().add - 1
+        );
+        assert_eq!(diffs.ready(profile).unwrap().root.included, root.included);
         assert_eq!(
             first_child(&diffs, profile).check,
             Some(CheckState::Excluded)

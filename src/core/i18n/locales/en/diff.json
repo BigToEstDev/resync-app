@@ -8,6 +8,7 @@
 
   "status_add": "Will be copied",
   "status_delete": "Will be moved to the trash",
+  "status_delete_partial": "The folder stays: something inside is excluded",
   "status_update": "Will be replaced",
   "status_excluded": "Left out of the sync",
   "status_unchanged": "Unchanged",

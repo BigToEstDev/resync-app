@@ -36,7 +36,7 @@ export function DiffPanel({ state, processor }: { state: DiffState; processor: D
         <ChecksHint />
         <h2 className="-ml-1.5 text-sm text-muted-foreground">{t("shell:tree_title")}</h2>
         {(status.type === "ready" || status.type === "syncing") && status.root && (
-          <ChangeCountsView counts={status.root.changes} />
+          <ChangeCountsView counts={state.included[status.root.id] ?? status.root.included} />
         )}
         <div className="ml-auto flex items-center gap-2">
           <Switch
@@ -134,6 +134,7 @@ function Tree({
       run={run}
       showAll={state.showAll}
       checks={state.checks}
+      included={state.included}
       checkable={state.status.type === "ready"}
       processor={processor}
     />

@@ -21,7 +21,7 @@ import { SyncDialogs } from "./SyncDialogs";
 const SKELETON_ROWS = 6;
 
 /**
- * The tree of differences (section 1): the title with what the checkboxes mean (a hint), what changes in all
+ * The tree of differences (section 1): what the checkboxes mean (a hint) and the title, what changes in all
  * and «show all», below - the tree,
  * or where the diff is: none yet, being built, failed, nothing differs, how the last sync ended. The tree
  * stays while it is synced, its checkboxes wait.
@@ -33,8 +33,8 @@ export function DiffPanel({ state, processor }: { state: DiffState; processor: D
   return (
     <div className="flex h-full flex-col gap-3">
       <header className="flex items-center gap-3">
-        <h2 className="text-sm text-muted-foreground">{t("shell:tree_title")}</h2>
         <ChecksHint />
+        <h2 className="-ml-1.5 text-sm text-muted-foreground">{t("shell:tree_title")}</h2>
         {(status.type === "ready" || status.type === "syncing") && status.root && (
           <ChangeCountsView counts={status.root.changes} />
         )}
@@ -67,7 +67,7 @@ function ChecksHint() {
         <span
           tabIndex={0}
           aria-label={hint}
-          className="-ml-1.5 flex rounded-full text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="flex rounded-full text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         >
           <Info className="size-3.5" />
         </span>

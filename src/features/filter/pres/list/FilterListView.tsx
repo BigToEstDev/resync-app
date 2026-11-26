@@ -6,7 +6,6 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useDelayedFlag } from "@/hooks/useDelayedFlag";
-import { cn } from "@/lib/utils";
 
 import { filterFailureText } from "./filterFailureText";
 import type { FilterProcessor } from "./FilterProcessor";
@@ -16,10 +15,16 @@ import type { FilterState } from "./FilterState";
 const BUSY_LOOK_DELAY_MS = 300;
 
 /**
+ * The folders scroll past about 8 rows. On the viewport, not on the area: an area of no height of its own
+ * grows with its content and never scrolls.
+ */
+const SCROLL_HEIGHT = "max-h-80";
+
+/**
  * The folders of a filter as a list, like the PATH of Windows: a row per folder with «Delete»; when empty -
  * `emptyText`. The inherited folders - under it, only to read, with where to change them
- * (`inheritedHint`). «Add» with the reason of a refusal - at the bottom, always in sight: in a bounded
- * height (`className`, a flex column) only the folders scroll. `disabled` - nothing may change now.
+ * (`inheritedHint`). Past a height they scroll; «Add» with the reason of a refusal - under them, always
+ * in sight. `disabled` - nothing may change now.
  */
 export function FilterListView({
   state,
@@ -27,14 +32,12 @@ export function FilterListView({
   emptyText,
   inheritedHint,
   disabled = false,
-  className,
 }: {
   state: FilterState;
   processor: FilterProcessor;
   emptyText: string;
   inheritedHint?: string;
   disabled?: boolean;
-  className?: string;
 }) {
   const { t } = useTranslation(["filter", "card", "common"]);
   const busyLook = useDelayedFlag(state.adding || state.removing !== null, BUSY_LOOK_DELAY_MS);
@@ -62,8 +65,8 @@ export function FilterListView({
   const locked = disabled || busyLook;
 
   return (
-    <div className={cn("flex min-h-0 flex-col gap-3", className)}>
-      <ScrollArea className="min-h-0 flex-1">
+    <div className="grid gap-3">
+      <ScrollArea viewportClassName={SCROLL_HEIGHT}>
         <div className="grid gap-3">
           <ul className="grid gap-1 rounded-lg border border-border p-1">
             {state.folders.length === 0 && (
@@ -123,7 +126,7 @@ export function FilterListView({
         </div>
       </ScrollArea>
 
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="min-w-0 text-sm text-destructive">
           {state.error && filterFailureText(t, state.error)}
         </p>

@@ -36,14 +36,13 @@ export function ProfileFilterDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      {/* No higher than the window: only the folders scroll */}
-      <DialogContent className="flex max-h-[calc(100%-2rem)] flex-col sm:max-w-lg">
-        <DialogHeader className="shrink-0">
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
           <DialogTitle>{t("dialog_title")}</DialogTitle>
           <DialogDescription>{t("dialog_description")}</DialogDescription>
         </DialogHeader>
         <ProfileFilterContent profileId={profileId} onChanged={onChanged} />
-        <DialogFooter className="shrink-0">
+        <DialogFooter>
           <DialogClose asChild>
             <Button variant="outline">{t("common:action_close")}</Button>
           </DialogClose>
@@ -75,7 +74,6 @@ function ProfileFilterContent({
       processor={processor}
       emptyText={t("empty_profile")}
       inheritedHint={t("inherited_hint")}
-      className="flex-1"
     />
   );
 }

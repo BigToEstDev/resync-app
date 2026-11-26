@@ -1,6 +1,7 @@
 {
   "show_differences": "Show differences",
   "scanning": "Scanning… {{count}}",
+  "checks_hint": "The checked files and folders are left out of the sync",
   "show_all": "Show all",
   "no_differences": "The folders are the same",
   "loading_item": "Loading…",

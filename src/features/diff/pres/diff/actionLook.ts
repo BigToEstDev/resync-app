@@ -8,7 +8,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import type { ActionType, DiffAction } from "../../domain/DiffNode";
+import type { ActionType, CheckState, DiffAction } from "../../domain/DiffNode";
 
 /** How an action looks in the tree: the icon of the status column, its color, the tint of the row. */
 export interface ActionLook {
@@ -24,8 +24,10 @@ export interface ActionLook {
 const SKIP_ICONS = {
   link: Link2,
   unreadable: TriangleExclamationPoint,
-  filtered: Ban,
-} as const satisfies Record<Extract<DiffAction, { type: "skip" }>["reason"], LucideIcon>;
+} as const satisfies Record<
+  Exclude<Extract<DiffAction, { type: "skip" }>["reason"], "filtered">,
+  LucideIcon
+>;
 
 const LOOKS: Record<Exclude<ActionType, "skip">, ActionLook> = {
   add: { icon: Plus, text: "text-diff-added", row: "bg-diff-added/15", name: "" },
@@ -34,15 +36,27 @@ const LOOKS: Record<Exclude<ActionType, "skip">, ActionLook> = {
   unchanged: { icon: null, text: "", row: "", name: "" },
 };
 
-export function actionLook(action: DiffAction): ActionLook {
+/** Left out by the user - in a filter or unchecked: grey, the whole row, no tint. */
+const LEFT_OUT: ActionLook = {
+  icon: Ban,
+  text: "text-muted-foreground",
+  row: "",
+  name: "text-muted-foreground",
+};
+
+/** A folder to delete with something excluded inside: it stays - only what is included goes. */
+const KEPT: ActionLook = { icon: null, text: "", row: "", name: "" };
+
+/**
+ * The look of a node by its action and its checkbox: excluded - left out, whatever its action; partly
+ * excluded and to delete - kept.
+ */
+export function actionLook(action: DiffAction, check: CheckState | null = null): ActionLook {
+  if (check === "excluded") return LEFT_OUT;
+  if (check === "partial" && action.type === "delete") return KEPT;
   if (action.type !== "skip") return LOOKS[action.type];
-  return {
-    icon: SKIP_ICONS[action.reason],
-    text: "text-muted-foreground",
-    row: "",
-    // Left out by the user: grey, the whole row
-    name: action.reason === "filtered" ? "text-muted-foreground" : "",
-  };
+  if (action.reason === "filtered") return LEFT_OUT;
+  return { icon: SKIP_ICONS[action.reason], text: "text-muted-foreground", row: "", name: "" };
 }
 
 /** The look of a count of `ChangeCounts`, the same as of its action. */

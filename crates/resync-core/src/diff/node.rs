@@ -104,6 +104,21 @@ impl ChangeCounts {
         }
     }
 
+    /// The changed ones only - without the skipped.
+    pub(crate) fn changed_only(self) -> Self {
+        Self { skip: 0, ..self }
+    }
+
+    /// `other` taken away, kind by kind - never below zero.
+    pub(crate) fn without(self, other: ChangeCounts) -> Self {
+        Self {
+            add: self.add.saturating_sub(other.add),
+            delete: self.delete.saturating_sub(other.delete),
+            update: self.update.saturating_sub(other.update),
+            skip: self.skip.saturating_sub(other.skip),
+        }
+    }
+
     pub(crate) fn merge(&mut self, other: ChangeCounts) {
         self.add += other.add;
         self.delete += other.delete;

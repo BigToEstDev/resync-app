@@ -1,13 +1,16 @@
 {
   "show_differences": "Показать отличия",
   "scanning": "Сканирование… {{count}}",
+  "checks_hint": "Отмеченные файлы и папки исключаются из синхронизации",
   "show_all": "Показать все",
   "no_differences": "Папки одинаковые",
   "loading_item": "Загрузка…",
 
   "status_add": "Будет скопирован",
   "status_delete": "Будет перемещён в Корзину",
+  "status_delete_partial": "Папка останется: внутри есть исключённое",
   "status_update": "Будет заменён",
+  "status_excluded": "Исключено из синхронизации",
   "status_unchanged": "Без изменений",
   "skip_link": "Ссылка: не трогаем",
   "skip_unreadable": "Не удалось прочитать: {{message}}",

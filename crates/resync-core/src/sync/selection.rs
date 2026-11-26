@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use crate::diff::{DiffTree, NodeId};
+use crate::diff::{ChangeCounts, DiffNode, DiffTree, NodeId};
 
 /// The state of a node's checkbox - of the node itself and all it holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -23,8 +23,8 @@ pub enum CheckState {
 #[derive(Debug, Clone)]
 pub struct Selection {
     excluded: Vec<bool>,
-    /// The excluded changed nodes at any depth below each node.
-    excluded_below: Vec<u64>,
+    /// The excluded changed nodes at any depth below each node, by their action.
+    excluded_below: Vec<ChangeCounts>,
 }
 
 impl Selection {
@@ -33,7 +33,7 @@ impl Selection {
         let len = tree.nodes().len();
         Self {
             excluded: vec![false; len],
-            excluded_below: vec![0; len],
+            excluded_below: vec![ChangeCounts::default(); len],
         }
     }
 
@@ -46,7 +46,7 @@ impl Selection {
         if total == 0 {
             return None;
         }
-        let excluded = self.excluded_below[id.index()] + u64::from(self.excluded[id.index()]);
+        let excluded = self.excluded_count(id);
         Some(match excluded {
             0 => CheckState::Included,
             n if n == total => CheckState::Excluded,
@@ -61,7 +61,28 @@ impl Selection {
 
     /// The excluded changed nodes below a node.
     pub(crate) fn excluded_below(&self, id: NodeId) -> u64 {
-        self.excluded_below[id.index()]
+        self.excluded_below[id.index()].changed()
+    }
+
+    /// What below a node the sync does: its counts without the excluded; the skipped as they are. `None` -
+    /// no such node.
+    pub fn included_changes(&self, tree: &DiffTree, id: NodeId) -> Option<ChangeCounts> {
+        let node = tree.node(id)?;
+        Some(node.changes().without(self.excluded_below[id.index()]))
+    }
+
+    /// The excluded changed nodes of the subtree of a node - it too.
+    fn excluded_count(&self, id: NodeId) -> u64 {
+        self.excluded_below[id.index()].changed() + u64::from(self.excluded[id.index()])
+    }
+
+    /// The excluded of the subtree of a node, by their action - it too.
+    fn excluded_counts(&self, tree: &DiffTree, id: NodeId) -> ChangeCounts {
+        let mut counts = self.excluded_below[id.index()];
+        if self.excluded[id.index()] {
+            counts.merge(own(&tree.nodes()[id.index()]));
+        }
+        counts
     }
 
     /// Unchecks an included node, checks an excluded or a partly excluded one - with all it holds.
@@ -71,10 +92,10 @@ impl Selection {
             return false;
         };
         let exclude = state == CheckState::Included;
-        let before = self.excluded_below[id.index()] + u64::from(self.excluded[id.index()]);
+        let before = self.excluded_counts(tree, id);
         self.set_subtree(tree, id, exclude);
-        let after = self.excluded_below[id.index()] + u64::from(self.excluded[id.index()]);
-        self.add_above(tree, id, after as i64 - before as i64);
+        let after = self.excluded_counts(tree, id);
+        self.change_above(tree, id, after, before);
         self.settle_above(tree, id, exclude);
         true
     }
@@ -86,8 +107,11 @@ impl Selection {
         while let Some(current) = stack.pop() {
             let node = &nodes[current.index()];
             self.excluded[current.index()] = exclude && node.is_changed();
-            self.excluded_below[current.index()] =
-                if exclude { node.changes().changed() } else { 0 };
+            self.excluded_below[current.index()] = if exclude {
+                node.changes().changed_only()
+            } else {
+                ChangeCounts::default()
+            };
             stack.extend(node.children.iter().copied());
         }
     }
@@ -101,28 +125,43 @@ impl Selection {
             let node = &nodes[folder.index()];
             let i = folder.index();
             if node.is_changed() {
-                let all_below = self.excluded_below[i] == node.changes().changed();
+                let all_below = self.excluded_below[i].changed() == node.changes().changed();
                 let should = excluded && all_below;
                 if self.excluded[i] != should {
                     self.excluded[i] = should;
-                    self.add_above(tree, folder, if should { 1 } else { -1 });
+                    let (add, take) = if should {
+                        (own(node), ChangeCounts::default())
+                    } else {
+                        (ChangeCounts::default(), own(node))
+                    };
+                    self.change_above(tree, folder, add, take);
                 }
             }
             current = node.parent;
         }
     }
 
-    /// Adds `delta` to the excluded count of every folder above a node.
-    fn add_above(&mut self, tree: &DiffTree, id: NodeId, delta: i64) {
-        if delta == 0 {
+    /// Changes the excluded counts of every folder above a node: `add` more, `take` fewer.
+    fn change_above(&mut self, tree: &DiffTree, id: NodeId, add: ChangeCounts, take: ChangeCounts) {
+        if add == take {
             return;
         }
         let nodes = tree.nodes();
         let mut current = nodes[id.index()].parent;
         while let Some(folder) = current {
-            let count = &mut self.excluded_below[folder.index()];
-            *count = count.saturating_add_signed(delta);
+            let counts = &mut self.excluded_below[folder.index()];
+            *counts = counts.without(take);
+            counts.merge(add);
             current = nodes[folder.index()].parent;
         }
     }
+}
+
+/// A node's own action as a count - nothing for an unchanged or a skipped one.
+fn own(node: &DiffNode) -> ChangeCounts {
+    let mut counts = ChangeCounts::default();
+    if node.is_changed() {
+        counts.count(node.action());
+    }
+    counts
 }

@@ -8,7 +8,7 @@ import {
 } from "@/core/mvi/ScreenContainer";
 
 import { diffFailureOf } from "../../domain/DiffFailure";
-import type { CheckState, DiffNode, DiffReady, Toggled } from "../../domain/DiffNode";
+import type { ChangeCounts, DiffNode, DiffReady, Toggled } from "../../domain/DiffNode";
 import type { DiffRepository } from "../../domain/DiffRepository";
 import type { DiffView, DiffViewStore } from "../../domain/DiffViewStore";
 import { NO_SYNC_PROGRESS } from "../../domain/SyncReport";
@@ -35,6 +35,8 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
   private pendingToggles = 0;
   /** The folder of each loaded node: a toggle changes what is inside it too. */
   private readonly parents = new Map<number, number>();
+  /** The counts of each loaded node, all of them: what it syncs once included again. */
+  private readonly changes = new Map<number, ChangeCounts>();
 
   constructor(
     private readonly profileId: string,
@@ -71,12 +73,13 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
       }
       if (request !== this.request) return;
       this.parents.clear();
+      this.changes.clear();
       scope.reduce((s) => ({
         ...s,
         status: ready
           ? { type: "ready", root: ready.root, run: ready.run, totals: ready.totals }
           : { type: "idle" },
-        checks: ready ? { [ready.root.id]: ready.root.check } : {},
+        ...(ready ? rootMarks(ready.root) : { checks: {}, included: {} }),
       }));
     });
   }
@@ -101,10 +104,11 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
     return this.scan(async (scope, { root, run, totals }) => {
       this.updateView({ run, expanded: [], scrollTop: 0 });
       this.parents.clear();
+      this.changes.clear();
       scope.reduce((s) => ({
         ...s,
         status: { type: "ready", root, run, totals },
-        checks: { [root.id]: root.check },
+        ...rootMarks(root),
       }));
     });
   }
@@ -170,7 +174,13 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
     if (this.container.state.status.type === "syncing") return Promise.resolve();
     this.request += 1;
     this.forgetTree();
-    this.container.reduce((s) => ({ ...s, status: { type: "idle" }, checks: {}, lastSync: null }));
+    this.container.reduce((s) => ({
+      ...s,
+      status: { type: "idle" },
+      checks: {},
+      included: {},
+      lastSync: null,
+    }));
     return this.repository.cancel(this.profileId).catch((error: unknown) => {
       this.errorLog.unexpected("diff.reset", error);
     });
@@ -192,7 +202,7 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
             ? {
                 ...s,
                 status: { ...s.status, totals: toggled.totals },
-                checks: this.applied(s.checks, nodeId, toggled),
+                ...this.applied(s, nodeId, toggled),
               }
             : s,
         );
@@ -254,6 +264,7 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
         ...s,
         status: { type: "idle" },
         checks: {},
+        included: {},
         lastSync: report,
         dialog: report.failures.length > 0 ? { type: "failures", failures: report.failures } : null,
       }));
@@ -264,6 +275,7 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
       scope.reduce((s) => ({
         ...s,
         checks: {},
+        included: {},
         ...(kind === "diffOutdated"
           ? { status: { type: "idle" }, dialog: { type: "outdated" } }
           : { status: { type: "failed", kind, path } }),
@@ -325,10 +337,17 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
         nodeId,
         this.container.state.showAll,
       );
-      for (const child of children) this.parents.set(child.id, nodeId);
+      for (const child of children) {
+        this.parents.set(child.id, nodeId);
+        this.changes.set(child.id, child.changes);
+      }
       this.container.reduce((s) => ({
         ...s,
         checks: { ...s.checks, ...Object.fromEntries(children.map((c) => [c.id, c.check])) },
+        included: {
+          ...s.included,
+          ...Object.fromEntries(children.map((c) => [c.id, c.included])),
+        },
       }));
       return children;
     } catch (error) {
@@ -339,20 +358,29 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
     }
   }
 
-  /** The checkboxes after a toggle: what is inside the node takes its state, the rest - the core's. */
+  /**
+   * The checkboxes and the counts after a toggle: what is inside the node takes its state - all its counts
+   * when included, none when excluded; the node and the folders above it - the core's.
+   */
   private applied(
-    checks: Record<number, CheckState | null>,
+    s: DiffState,
     nodeId: number,
     toggled: Toggled,
-  ): Record<number, CheckState | null> {
+  ): Pick<DiffState, "checks" | "included"> {
     const own = toggled.nodes[0]?.check ?? null;
-    const next = { ...checks };
-    for (const key of Object.keys(next)) {
+    const checks = { ...s.checks };
+    const included = { ...s.included };
+    for (const key of Object.keys(checks)) {
       const id = Number(key);
-      if (next[id] !== null && this.isInside(id, nodeId)) next[id] = own;
+      if (!this.isInside(id, nodeId)) continue;
+      if (checks[id] !== null) checks[id] = own;
+      included[id] = own === "excluded" ? NO_CHANGES : (this.changes.get(id) ?? NO_CHANGES);
     }
-    for (const { id, check } of toggled.nodes) next[id] = check;
-    return next;
+    for (const node of toggled.nodes) {
+      checks[node.id] = node.check;
+      included[node.id] = node.included;
+    }
+    return { checks, included };
   }
 
   private isInside(id: number, folder: number): boolean {
@@ -368,10 +396,18 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
 
   private forgetTree(): void {
     this.parents.clear();
+    this.changes.clear();
     this.updateView({ run: null, expanded: [], scrollTop: 0 });
   }
 
   private updateView(patch: Partial<DiffView>): void {
     this.views.set(this.profileId, { ...this.views.get(this.profileId), ...patch });
   }
+}
+
+const NO_CHANGES: ChangeCounts = { add: 0, delete: 0, update: 0, skip: 0 };
+
+/** The checkbox and the counts of a new tree: of its root only. */
+function rootMarks(root: DiffNode): Pick<DiffState, "checks" | "included"> {
+  return { checks: { [root.id]: root.check }, included: { [root.id]: root.included } };
 }

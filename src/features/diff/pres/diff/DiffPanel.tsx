@@ -1,9 +1,11 @@
+import { Info } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 import { hasChanges, type DiffNode } from "../../domain/DiffNode";
@@ -19,7 +21,8 @@ import { SyncDialogs } from "./SyncDialogs";
 const SKELETON_ROWS = 6;
 
 /**
- * The tree of differences (section 1): the title with what changes in all and «show all», below - the tree,
+ * The tree of differences (section 1): what the checkboxes mean (a hint) and the title, what changes in all
+ * and «show all», below - the tree,
  * or where the diff is: none yet, being built, failed, nothing differs, how the last sync ended. The tree
  * stays while it is synced, its checkboxes wait.
  */
@@ -30,9 +33,10 @@ export function DiffPanel({ state, processor }: { state: DiffState; processor: D
   return (
     <div className="flex h-full flex-col gap-3">
       <header className="flex items-center gap-3">
-        <h2 className="text-sm text-muted-foreground">{t("shell:tree_title")}</h2>
+        <ChecksHint />
+        <h2 className="-ml-1.5 text-sm text-muted-foreground">{t("shell:tree_title")}</h2>
         {(status.type === "ready" || status.type === "syncing") && status.root && (
-          <ChangeCountsView counts={status.root.changes} />
+          <ChangeCountsView counts={state.included[status.root.id] ?? status.root.included} />
         )}
         <div className="ml-auto flex items-center gap-2">
           <Switch
@@ -49,6 +53,27 @@ export function DiffPanel({ state, processor }: { state: DiffState; processor: D
       <Body state={state} processor={processor} />
       <SyncDialogs dialog={state.dialog} processor={processor} />
     </div>
+  );
+}
+
+/** What a checkbox of the tree means - on hover or focus. */
+function ChecksHint() {
+  const { t } = useTranslation("diff");
+  const hint = t("checks_hint");
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          tabIndex={0}
+          aria-label={hint}
+          className="flex rounded-full text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
+          <Info className="size-3.5" />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{hint}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -109,6 +134,7 @@ function Tree({
       run={run}
       showAll={state.showAll}
       checks={state.checks}
+      included={state.included}
       checkable={state.status.type === "ready"}
       processor={processor}
     />

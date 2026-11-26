@@ -7,9 +7,16 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
-import type { DiffAction, DiffNode } from "../../domain/DiffNode";
+import type { ChangeCounts, CheckState, DiffAction, DiffNode } from "../../domain/DiffNode";
 import { actionLook } from "./actionLook";
 import { ChangeCountsView } from "./ChangeCountsView";
+
+/** The checkbox of the tree as the core names it; `null` - none. */
+function checkOf(node: DiffNode, checked: CheckedState): CheckState | null {
+  if (node.check === null) return null;
+  if (checked === CheckedState.Checked) return "excluded";
+  return checked === CheckedState.Indeterminate ? "partial" : "included";
+}
 
 /** The indent of one level of the tree, in pixels. */
 const INDENT_PX = 16;
@@ -17,20 +24,25 @@ const INDENT_PX = 16;
 /**
  * One row of the tree: the status column - the checkbox «exclude» and the action, the name with its level, the
  * counts of a folder. The whole row is tinted by the action while it is synced; a skipped, unchanged,
- * excluded or partly excluded node is not. `checkable` - the checkbox can be clicked now.
+ * excluded or partly excluded node is not. An excluded one looks left out - as one in a filter: no action,
+ * no counts, grey; a folder shows the counts of what is included in it (`included`), a partly excluded one
+ * to delete - no action: it stays. `checkable` - the checkbox can be clicked now.
  */
 export function DiffRow({
   item,
   style,
   checkable,
+  included,
 }: {
   item: ItemInstance<DiffNode>;
   style: CSSProperties;
   checkable: boolean;
+  included: ChangeCounts;
 }) {
   const node = item.getItemData();
   const checked = item.getCheckedState();
-  const look = actionLook(node.action);
+  const check = checkOf(node, checked);
+  const look = actionLook(node.action, check);
   const folder = node.kind === "folder";
   // A clear checkbox - the node is synced
   const tinted = look.row && checked === CheckedState.Unchecked;
@@ -46,7 +58,7 @@ export function DiffRow({
       )}
     >
       <CheckCell item={item} checked={checked} disabled={!checkable} />
-      <StatusCell action={node.action} />
+      <StatusCell action={node.action} check={check} />
       <span
         className="flex min-w-0 flex-1 items-center gap-1.5"
         style={{ paddingLeft: item.getItemMeta().level * INDENT_PX }}
@@ -64,7 +76,7 @@ export function DiffRow({
           <LoaderCircle className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
         )}
       </span>
-      {folder && <ChangeCountsView counts={node.changes} />}
+      {folder && check !== "excluded" && <ChangeCountsView counts={included} />}
     </div>
   );
 }
@@ -103,10 +115,15 @@ function CheckCell({
 }
 
 /** The column of the state: the icon of the action, what it means in the tooltip. */
-function StatusCell({ action }: { action: DiffAction }) {
+function StatusCell({ action, check }: { action: DiffAction; check: CheckState | null }) {
   const { t } = useTranslation("diff");
-  const { icon: Icon, text } = actionLook(action);
-  const label = statusLabel(t, action);
+  const { icon: Icon, text } = actionLook(action, check);
+  const label =
+    check === "excluded"
+      ? t("status_excluded")
+      : check === "partial" && action.type === "delete"
+        ? t("status_delete_partial")
+        : statusLabel(t, action);
 
   return (
     <Tooltip>

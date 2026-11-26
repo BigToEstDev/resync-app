@@ -14,7 +14,12 @@ import { useTranslation } from "react-i18next";
 
 import { ScrollArea } from "@/components/ui/scroll-area";
 
-import { ROOT_NODE_ID, type CheckState, type DiffNode } from "../../domain/DiffNode";
+import {
+  ROOT_NODE_ID,
+  type ChangeCounts,
+  type CheckState,
+  type DiffNode,
+} from "../../domain/DiffNode";
 import { DiffRow } from "./DiffRow";
 import type { DiffProcessor } from "./DiffProcessor";
 
@@ -38,6 +43,7 @@ export function DiffTreeView({
   run,
   showAll,
   checks,
+  included,
   checkable,
   processor,
 }: {
@@ -45,6 +51,8 @@ export function DiffTreeView({
   run: number;
   showAll: boolean;
   checks: Record<number, CheckState | null>;
+  /** What below each loaded node is synced, as the core counted it. */
+  included: Record<number, ChangeCounts>;
   checkable: boolean;
   processor: DiffProcessor;
 }) {
@@ -145,6 +153,7 @@ export function DiffTreeView({
                 key={item.getId()}
                 item={item}
                 checkable={checkable}
+                included={included[Number(item.getId())] ?? item.getItemData().included}
                 style={{
                   position: "absolute",
                   top: 0,
@@ -201,6 +210,7 @@ function loadingNode(name: string): DiffNode {
     source: null,
     destination: null,
     changes: { add: 0, delete: 0, update: 0, skip: 0 },
+    included: { add: 0, delete: 0, update: 0, skip: 0 },
     hasChildren: false,
     check: null,
   };

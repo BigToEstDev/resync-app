@@ -1,5 +1,5 @@
 import type { DiffFailureKind } from "../../domain/DiffFailure";
-import type { CheckState, DiffNode, SyncTotals } from "../../domain/DiffNode";
+import type { ChangeCounts, CheckState, DiffNode, SyncTotals } from "../../domain/DiffNode";
 import type { SyncFailure, SyncProgress, SyncReport } from "../../domain/SyncReport";
 
 /**
@@ -29,6 +29,8 @@ export interface DiffState {
   showAll: boolean;
   /** The checkboxes of the loaded nodes by id, as the core sent them - updated by every toggle. */
   checks: Record<number, CheckState | null>;
+  /** What below each loaded node is synced - its counts without the excluded; updated with `checks`. */
+  included: Record<number, ChangeCounts>;
   /** A toggle is on its way: the sync waits for it. */
   toggling: boolean;
   /** How the last sync ended; shown until the next diff. */
@@ -42,6 +44,7 @@ export const initialDiffState: DiffState = {
   blocked: true,
   showAll: false,
   checks: {},
+  included: {},
   toggling: false,
   lastSync: null,
   dialog: null,

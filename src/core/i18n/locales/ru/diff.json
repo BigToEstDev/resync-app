@@ -9,6 +9,7 @@
   "status_add": "Будет скопирован",
   "status_delete": "Будет перемещён в Корзину",
   "status_update": "Будет заменён",
+  "status_excluded": "Исключено из синхронизации",
   "status_unchanged": "Без изменений",
   "skip_link": "Ссылка: не трогаем",
   "skip_unreadable": "Не удалось прочитать: {{message}}",

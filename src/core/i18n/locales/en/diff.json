@@ -9,6 +9,7 @@
   "status_add": "Will be copied",
   "status_delete": "Will be moved to the trash",
   "status_update": "Will be replaced",
+  "status_excluded": "Left out of the sync",
   "status_unchanged": "Unchanged",
   "skip_link": "A link: left as it is",
   "skip_unreadable": "Could not be read: {{message}}",

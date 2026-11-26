@@ -17,7 +17,8 @@ const INDENT_PX = 16;
 /**
  * One row of the tree: the status column - the checkbox «exclude» and the action, the name with its level, the
  * counts of a folder. The whole row is tinted by the action while it is synced; a skipped, unchanged,
- * excluded or partly excluded node is not. `checkable` - the checkbox can be clicked now.
+ * excluded or partly excluded node is not. An excluded one looks left out - as one in a filter: no action,
+ * no counts, grey. `checkable` - the checkbox can be clicked now.
  */
 export function DiffRow({
   item,
@@ -30,7 +31,8 @@ export function DiffRow({
 }) {
   const node = item.getItemData();
   const checked = item.getCheckedState();
-  const look = actionLook(node.action);
+  const excluded = checked === CheckedState.Checked;
+  const look = actionLook(node.action, excluded);
   const folder = node.kind === "folder";
   // A clear checkbox - the node is synced
   const tinted = look.row && checked === CheckedState.Unchecked;
@@ -46,7 +48,7 @@ export function DiffRow({
       )}
     >
       <CheckCell item={item} checked={checked} disabled={!checkable} />
-      <StatusCell action={node.action} />
+      <StatusCell action={node.action} excluded={excluded} />
       <span
         className="flex min-w-0 flex-1 items-center gap-1.5"
         style={{ paddingLeft: item.getItemMeta().level * INDENT_PX }}
@@ -64,7 +66,7 @@ export function DiffRow({
           <LoaderCircle className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
         )}
       </span>
-      {folder && <ChangeCountsView counts={node.changes} />}
+      {folder && !excluded && <ChangeCountsView counts={node.changes} />}
     </div>
   );
 }
@@ -103,10 +105,10 @@ function CheckCell({
 }
 
 /** The column of the state: the icon of the action, what it means in the tooltip. */
-function StatusCell({ action }: { action: DiffAction }) {
+function StatusCell({ action, excluded }: { action: DiffAction; excluded: boolean }) {
   const { t } = useTranslation("diff");
-  const { icon: Icon, text } = actionLook(action);
-  const label = statusLabel(t, action);
+  const { icon: Icon, text } = actionLook(action, excluded);
+  const label = excluded ? t("status_excluded") : statusLabel(t, action);
 
   return (
     <Tooltip>

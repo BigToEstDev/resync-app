@@ -24,8 +24,10 @@ export interface ActionLook {
 const SKIP_ICONS = {
   link: Link2,
   unreadable: TriangleExclamationPoint,
-  filtered: Ban,
-} as const satisfies Record<Extract<DiffAction, { type: "skip" }>["reason"], LucideIcon>;
+} as const satisfies Record<
+  Exclude<Extract<DiffAction, { type: "skip" }>["reason"], "filtered">,
+  LucideIcon
+>;
 
 const LOOKS: Record<Exclude<ActionType, "skip">, ActionLook> = {
   add: { icon: Plus, text: "text-diff-added", row: "bg-diff-added/15", name: "" },
@@ -34,15 +36,20 @@ const LOOKS: Record<Exclude<ActionType, "skip">, ActionLook> = {
   unchanged: { icon: null, text: "", row: "", name: "" },
 };
 
-export function actionLook(action: DiffAction): ActionLook {
+/** Left out by the user - in a filter or unchecked: grey, the whole row, no tint. */
+const LEFT_OUT: ActionLook = {
+  icon: Ban,
+  text: "text-muted-foreground",
+  row: "",
+  name: "text-muted-foreground",
+};
+
+/** The look of a node by its action; `excluded` - unchecked by the user, whatever its action. */
+export function actionLook(action: DiffAction, excluded = false): ActionLook {
+  if (excluded) return LEFT_OUT;
   if (action.type !== "skip") return LOOKS[action.type];
-  return {
-    icon: SKIP_ICONS[action.reason],
-    text: "text-muted-foreground",
-    row: "",
-    // Left out by the user: grey, the whole row
-    name: action.reason === "filtered" ? "text-muted-foreground" : "",
-  };
+  if (action.reason === "filtered") return LEFT_OUT;
+  return { icon: SKIP_ICONS[action.reason], text: "text-muted-foreground", row: "", name: "" };
 }
 
 /** The look of a count of `ChangeCounts`, the same as of its action. */

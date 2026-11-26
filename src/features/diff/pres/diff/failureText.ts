@@ -27,6 +27,9 @@ export function failureText(
       return t("error_versions_not_folder");
     case "folderUnreadable":
       return t("error_folder_unreadable", { path: path ?? "" });
+    case "sourceFiltered":
+    case "destinationFiltered":
+      return t("card:error_filtered");
     case "samePath":
       return t("card:error_same_path");
     case "nestedPath":

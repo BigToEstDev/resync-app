@@ -13,6 +13,9 @@ export function failureText(t: TFunction<["card", "common"]>, kind: SyncCardFail
       return t("error_versions_same_path");
     case "versionsNestedPath":
       return t("error_versions_nested_path");
+    case "sourceFiltered":
+    case "destinationFiltered":
+      return t("error_filtered");
     case "notFound":
       return t("error_not_found");
     case "unexpected":

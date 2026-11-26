@@ -19,5 +19,10 @@
   "versions_label": "Папка версий",
   "error_versions_same_path": "Папка версий — это источник или назначение",
   "error_versions_nested_path": "Папка версий и источник или назначение вложены друг в друга",
-  "error_not_found": "Этого профиля больше нет"
+  "error_not_found": "Этого профиля больше нет",
+  "error_filtered": "Папка в глобальном фильтре — смотрите настройки",
+
+  "filter_label": "Фильтр",
+  "filter_none": "Не задан",
+  "filter_count": "Папок: {{count}}"
 }

@@ -59,7 +59,7 @@ export function DiffRow({
           )}
         />
         <KindIcon node={node} expanded={item.isExpanded()} />
-        <span className="truncate">{node.name}</span>
+        <span className={cn("truncate", look.name)}>{node.name}</span>
         {item.isLoading() && (
           <LoaderCircle className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
         )}
@@ -131,9 +131,14 @@ function statusLabel(t: ReturnType<typeof useTranslation<"diff">>["t"], action: 
     case "unchanged":
       return t("status_unchanged");
     case "skip":
-      return action.reason === "link"
-        ? t("skip_link")
-        : t("skip_unreadable", { message: action.message });
+      switch (action.reason) {
+        case "link":
+          return t("skip_link");
+        case "unreadable":
+          return t("skip_unreadable", { message: action.message });
+        case "filtered":
+          return t("skip_filtered");
+      }
   }
 }
 

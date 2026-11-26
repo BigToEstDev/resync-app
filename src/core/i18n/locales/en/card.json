@@ -19,5 +19,10 @@
   "versions_label": "Versions folder",
   "error_versions_same_path": "The versions folder is the source or the destination",
   "error_versions_nested_path": "The versions folder and the source or the destination are inside one another",
-  "error_not_found": "This profile no longer exists"
+  "error_not_found": "This profile no longer exists",
+  "error_filtered": "The folder is in the global filter — see the settings",
+
+  "filter_label": "Filter",
+  "filter_none": "Not set",
+  "filter_count": "Folders: {{count}}"
 }

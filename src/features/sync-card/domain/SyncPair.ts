@@ -17,6 +17,11 @@ export interface SyncPair {
   deletion: DeletionMode;
   /** The versions folder - used with `versioning`, kept while another mode is chosen. */
   versions: string | null;
+  /**
+   * The folders not synced, from the root of the pair - changed only through the filter of the profile;
+   * a save of the card keeps it as the core has it.
+   */
+  filter: string[];
 }
 
 /** The pair of a new profile: no folders, one way, the differences shown, to the trash. */
@@ -27,6 +32,7 @@ export const EMPTY_PAIR: SyncPair = {
   showDiff: true,
   deletion: DEFAULT_DELETION_MODE,
   versions: null,
+  filter: [],
 };
 
 export type FolderSide = "source" | "destination";
@@ -55,11 +61,17 @@ export function withFolder(pair: SyncPair, folder: CardFolder, path: string): Sy
 }
 
 /**
- * The same folders and direction - what is compared and synced; how the sync goes (the differences
- * shown, where the deleted go) is not part of it.
+ * The same folders, direction and filter - what is compared and synced; how the sync goes (the
+ * differences shown, where the deleted go) is not part of it.
  */
 export function samePair(a: SyncPair, b: SyncPair): boolean {
-  return a.source === b.source && a.destination === b.destination && a.direction === b.direction;
+  return (
+    a.source === b.source &&
+    a.destination === b.destination &&
+    a.direction === b.direction &&
+    a.filter.length === b.filter.length &&
+    a.filter.every((folder, i) => folder === b.filter[i])
+  );
 }
 
 /** Whether every folder the pair needs is chosen: both sides, and the versions folder when used. */

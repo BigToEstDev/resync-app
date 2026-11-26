@@ -176,6 +176,10 @@ impl DiffNode {
     /// Whether the node is in the tree when the unchanged ones are hidden: changed itself, or a folder
     /// with changes inside.
     pub fn has_changes(&self) -> bool {
-        self.action != Action::Unchanged || !self.changes.is_empty()
+        // A folder of a filter is shown with the unchanged ones: wherever it is, not only at the top
+        !matches!(
+            self.action,
+            Action::Unchanged | Action::Skip(SkipReason::Filtered)
+        ) || !self.changes.is_empty()
     }
 }

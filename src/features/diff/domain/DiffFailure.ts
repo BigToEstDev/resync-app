@@ -10,6 +10,9 @@ export const DIFF_FAILURE_KINDS = [
   "versionsMissing",
   "versionsNotFolder",
   "folderUnreadable",
+  // A folder of the profile is in the global filter
+  "sourceFiltered",
+  "destinationFiltered",
   "samePath",
   "nestedPath",
   "versionsSamePath",

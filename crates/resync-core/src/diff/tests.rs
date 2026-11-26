@@ -435,6 +435,9 @@ fn a_folder_of_a_filter_is_shown_but_not_looked_into() {
 
     let tree = f.build_with(&pair, &global).unwrap();
 
+    // Shown with the unchanged ones
+    assert_eq!(names(&tree, NodeId::ROOT, false), ["docs"]);
+
     for path in ["own", "docs/cache", "global"] {
         let node = find(&tree, path);
         assert_eq!(node.action(), &Action::Skip(SkipReason::Filtered), "{path}");

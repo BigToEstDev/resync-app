@@ -49,6 +49,19 @@ pub fn add_to_pair(
     insert(list, kind, relative)
 }
 
+/// The list of `kind` of a pair with `relative` - a path from its root, taken from a scan - added: the
+/// rules of the list only, the disk is not asked.
+pub fn add_scanned(
+    list: &[PathBuf],
+    kind: PathKind,
+    relative: PathBuf,
+) -> Result<Vec<PathBuf>, FilterError> {
+    if relative.as_os_str().is_empty() {
+        return Err(FilterError::Root);
+    }
+    insert(list, kind, relative)
+}
+
 /// The list without `path` - as it is there, or spelled another way.
 pub fn remove(list: &[PathBuf], path: &Path) -> Vec<PathBuf> {
     let key = path_key(path);

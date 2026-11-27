@@ -188,6 +188,18 @@ impl DiffNode {
         self.changes
     }
 
+    /// Whether the destination has it as the other kind: a folder in place of a file, a file in place of
+    /// a folder. The node is of the source's kind then.
+    pub fn other_kind_in_destination(&self) -> bool {
+        match self.kind {
+            // A folder has no meta of its own: only a file of the destination puts one there
+            NodeKind::Folder => self.destination.is_some(),
+            // Updated with no file in the destination: a folder was there
+            NodeKind::File => self.action == Action::Update && self.destination.is_none(),
+            NodeKind::Link => false,
+        }
+    }
+
     /// Whether the node is in the tree when the unchanged ones are hidden: changed itself, or a folder
     /// with changes inside.
     pub fn has_changes(&self) -> bool {

@@ -14,6 +14,11 @@ export interface DiffRepository {
   children(profileId: string, nodeId: number, withUnchanged: boolean): Promise<DiffNode[]>;
   /** Checks or unchecks a node of the diff `run`, with all it holds. */
   toggle(profileId: string, run: number, nodeId: number): Promise<Toggled>;
+  /**
+   * Adds the node of the diff `run` to the profile's filter - a folder or a file by its path from the root
+   * of the pair - and forgets the diff: what is scanned is another now.
+   */
+  addToFilter(profileId: string, run: number, nodeId: number): Promise<void>;
   /** Stops the build and forgets the diff. */
   cancel(profileId: string): Promise<void>;
 }

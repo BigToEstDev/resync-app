@@ -37,6 +37,7 @@ const ROOT_ID = String(ROOT_NODE_ID);
  *
  * The checkboxes mark what is excluded. They are the core's (`checks`): the tree only shows them and sends a click - its own
  * propagation would load every folder below a clicked one. `checkable` - they can be clicked now.
+ * `filterable` - a node can be added to the filter now; `addingToFilter` - the one being added.
  */
 export function DiffTreeView({
   root,
@@ -45,6 +46,8 @@ export function DiffTreeView({
   checks,
   included,
   checkable,
+  filterable,
+  addingToFilter,
   processor,
 }: {
   root: DiffNode;
@@ -54,6 +57,8 @@ export function DiffTreeView({
   /** What below each loaded node is synced, as the core counted it. */
   included: Record<number, ChangeCounts>;
   checkable: boolean;
+  filterable: boolean;
+  addingToFilter: number | null;
   processor: DiffProcessor;
 }) {
   const { t } = useTranslation(["diff", "shell"]);
@@ -153,6 +158,9 @@ export function DiffTreeView({
                 key={item.getId()}
                 item={item}
                 checkable={checkable}
+                filterable={filterable}
+                adding={addingToFilter === Number(item.getId())}
+                onAddToFilter={() => void processor.addToFilter(Number(item.getId()))}
                 included={included[Number(item.getId())] ?? item.getItemData().included}
                 style={{
                   position: "absolute",

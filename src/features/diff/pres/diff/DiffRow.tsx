@@ -1,9 +1,23 @@
 import { CheckedState, type ItemInstance } from "@headless-tree/core";
-import { ChevronRight, File, Folder, FolderOpen, Link2, LoaderCircle } from "lucide-react";
+import {
+  ChevronRight,
+  File,
+  Folder,
+  FolderOpen,
+  Link2,
+  ListFilterPlus,
+  LoaderCircle,
+} from "lucide-react";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
@@ -27,17 +41,27 @@ const INDENT_PX = 16;
  * excluded or partly excluded node is not. An excluded one looks left out - as one in a filter: no action,
  * no counts, grey; a folder shows the counts of what is included in it (`included`), a partly excluded one
  * to delete - no action: it stays. `checkable` - the checkbox can be clicked now.
+ *
+ * A right click - the menu «add to filter»: none for a node already in a filter or still loading; not
+ * active for a link or an unreadable one, or unless `filterable` - a node can be added now. `adding` -
+ * this one is being added.
  */
 export function DiffRow({
   item,
   style,
   checkable,
   included,
+  filterable,
+  adding,
+  onAddToFilter,
 }: {
   item: ItemInstance<DiffNode>;
   style: CSSProperties;
   checkable: boolean;
   included: ChangeCounts;
+  filterable: boolean;
+  adding: boolean;
+  onAddToFilter: () => void;
 }) {
   const node = item.getItemData();
   const checked = item.getCheckedState();
@@ -46,8 +70,9 @@ export function DiffRow({
   const folder = node.kind === "folder";
   // A clear checkbox - the node is synced
   const tinted = look.row && checked === CheckedState.Unchecked;
+  const menu = filterMenu(node, filterable);
 
-  return (
+  const row = (
     <div
       {...item.getProps()}
       style={style}
@@ -72,12 +97,41 @@ export function DiffRow({
         />
         <KindIcon node={node} expanded={item.isExpanded()} />
         <span className={cn("truncate", look.name)}>{node.name}</span>
-        {item.isLoading() && (
+        {(item.isLoading() || adding) && (
           <LoaderCircle className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
         )}
       </span>
       {folder && check !== "excluded" && <ChangeCountsView counts={included} />}
     </div>
+  );
+  if (menu === "none") return row;
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{row}</ContextMenuTrigger>
+      <FilterMenu disabled={menu === "disabled"} onAdd={onAddToFilter} />
+    </ContextMenu>
+  );
+}
+
+/** Whether the menu of the node is there and its item active. */
+function filterMenu(node: DiffNode, filterable: boolean): "none" | "disabled" | "active" {
+  const { action } = node;
+  // A loading row has no node yet
+  if (node.id < 0 || (action.type === "skip" && action.reason === "filtered")) return "none";
+  if (node.kind === "link" || action.type === "skip" || !filterable) return "disabled";
+  return "active";
+}
+
+function FilterMenu({ disabled, onAdd }: { disabled: boolean; onAdd: () => void }) {
+  const { t } = useTranslation("diff");
+
+  return (
+    <ContextMenuContent>
+      <ContextMenuItem disabled={disabled} onSelect={onAdd}>
+        <ListFilterPlus />
+        {t("add_to_filter")}
+      </ContextMenuItem>
+    </ContextMenuContent>
   );
 }
 

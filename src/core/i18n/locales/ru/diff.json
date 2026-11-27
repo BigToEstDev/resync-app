@@ -32,6 +32,7 @@
   "syncing": "Синхронизация… {{done}} из {{total}}",
   "syncing_no_diff": "Синхронизация без показа отличий",
   "sync_progress_label": "Ход синхронизации",
+  "add_to_filter": "Добавить в фильтр",
   "check_label": "Исключить {{name}}",
 
   "sync_done": "Синхронизировано: {{count}}",

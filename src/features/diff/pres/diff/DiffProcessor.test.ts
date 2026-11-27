@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { MemorySyncActivity } from "@/core/activity/SyncActivity";
+import { MemoryChanges } from "@/core/changes/Changes";
 import type { ErrorLog } from "@/core/log/ErrorLog";
 
 import { MemoryDiffViewStore } from "../../data/MemoryDiffViewStore";
@@ -44,6 +45,8 @@ class FakeRepository implements DiffRepository {
   tree = new Map<number, DiffNode[]>();
   toggles: { run: number; nodeId: number }[] = [];
   toggled: Toggled = { nodes: [], totals: TOTALS };
+  added: { run: number; nodeId: number }[] = [];
+  addFailure: unknown = null;
   private nextRun = 1;
   private onProgress: (scanned: number) => void = () => {};
   private settle: { resolve: (ready: DiffReady) => void; reject: (e: unknown) => void } | null =
@@ -67,6 +70,12 @@ class FakeRepository implements DiffRepository {
   toggle = async (_id: string, run: number, nodeId: number) => {
     this.toggles.push({ run, nodeId });
     return this.toggled;
+  };
+
+  addToFilter = async (_id: string, run: number, nodeId: number) => {
+    this.added.push({ run, nodeId });
+    if (this.addFailure) throw this.addFailure;
+    this.kept = null;
   };
 
   cancel = async (id: string) => {
@@ -133,10 +142,19 @@ async function started(
   repository = new FakeRepository(),
   views: DiffViewStore = new MemoryDiffViewStore(),
   log = new RecordingLog(),
+  filterChanges = new MemoryChanges(),
 ) {
   const syncs = new FakeSyncs();
   const activity = new MemorySyncActivity();
-  const processor = new DiffProcessor(PROFILE, repository, syncs, views, activity, log);
+  const processor = new DiffProcessor(
+    PROFILE,
+    repository,
+    syncs,
+    views,
+    activity,
+    filterChanges,
+    log,
+  );
   // The card has both folders, no error
   processor.setBlocked(false);
   processor.container.attach();
@@ -208,6 +226,7 @@ describe("DiffProcessor", () => {
       new FakeSyncs(),
       new MemoryDiffViewStore(),
       new MemorySyncActivity(),
+      new MemoryChanges(),
       new RecordingLog(),
     );
     processor.setBlocked(false);
@@ -548,6 +567,7 @@ describe("DiffProcessor", () => {
       new FakeSyncs(),
       new MemoryDiffViewStore(),
       new MemorySyncActivity(),
+      new MemoryChanges(),
       new RecordingLog(),
     );
     processor.container.attach();
@@ -584,5 +604,93 @@ describe("DiffProcessor", () => {
     await processor.cancelSync();
 
     expect(syncs.cancelled).toEqual([PROFILE]);
+  });
+  describe("adding a node to the filter", () => {
+    /** The card: a changed filter forgets the diff. */
+    function withCard(processor: DiffProcessor, filterChanges: MemoryChanges) {
+      let told = 0;
+      filterChanges.subscribe(() => {
+        told += 1;
+        void processor.reset();
+      });
+      return () => told;
+    }
+
+    it("tells the card, then scans anew after the card's reset has landed", async () => {
+      const repository = new FakeRepository();
+      const filterChanges = new MemoryChanges();
+      const { processor } = await started(repository, undefined, undefined, filterChanges);
+      await built(processor, repository);
+      const told = withCard(processor, filterChanges);
+      const events: string[] = [];
+      const { build, cancel } = repository;
+      repository.build = (id, onProgress) => {
+        events.push("build");
+        return build(id, onProgress);
+      };
+      repository.cancel = async (id) => {
+        events.push("cancel");
+        await cancel(id);
+      };
+
+      const adding = processor.addToFilter(5);
+      expect(processor.container.state.addingToFilter).toBe(5);
+      await settled();
+
+      expect(repository.added).toEqual([{ run: 1, nodeId: 5 }]);
+      expect(told()).toBe(1);
+      expect(events).toEqual(["cancel", "build"]);
+      expect(processor.container.state.status).toEqual({ type: "building", scanned: 0 });
+      expect(processor.container.state.addingToFilter).toBeNull();
+      repository.finish();
+      await adding;
+      expect(processor.container.state.status).toMatchObject({ type: "ready", run: 2 });
+    });
+
+    it("ignores an add unless the diff is shown and nothing is on its way", async () => {
+      const { processor, repository } = await started();
+      await processor.addToFilter(5);
+      await built(processor, repository);
+
+      void processor.addToFilter(5);
+      void processor.addToFilter(6);
+      await settled();
+
+      expect(repository.added).toEqual([{ run: 1, nodeId: 5 }]);
+    });
+
+    it("shows a failed add as a failure of the diff; logs only the unexpected", async () => {
+      const { processor, repository, log } = await started();
+      await built(processor, repository);
+      repository.addFailure = new DiffFailure("syncBusy");
+
+      await processor.addToFilter(5);
+      expect(processor.container.state.status).toEqual({
+        type: "failed",
+        kind: "syncBusy",
+        path: null,
+      });
+      expect(log.logged).toEqual([]);
+
+      await built(processor, repository);
+      repository.addFailure = new Error("bridge");
+      await processor.addToFilter(5);
+      expect(processor.container.state.status).toMatchObject({
+        type: "failed",
+        kind: "unexpected",
+      });
+      expect(log.logged).toEqual(["diff.addToFilter"]);
+      expect(processor.container.state.addingToFilter).toBeNull();
+    });
+
+    it("shows the core's diff again when the shown one is another build", async () => {
+      const { processor, repository } = await started();
+      await built(processor, repository);
+      repository.addFailure = new DiffFailure("diffStale");
+
+      await processor.addToFilter(5);
+
+      expect(processor.container.state.status).toMatchObject({ type: "ready", run: 1 });
+    });
   });
 });

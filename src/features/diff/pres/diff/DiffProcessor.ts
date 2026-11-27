@@ -1,4 +1,5 @@
 import type { SyncActivity } from "@/core/activity/SyncActivity";
+import type { Changes } from "@/core/changes/Changes";
 import type { ErrorLog } from "@/core/log/ErrorLog";
 import {
   ScreenContainer,
@@ -25,7 +26,8 @@ export interface TreeView {
  * The diff of one profile: the button of the card builds, syncs and cancels, the tree panel shows it and
  * its checkboxes. One for both, made anew each time the profile's tab is shown: the diff is the core's,
  * kept between the visits, and so is how it was left (`DiffViewStore`). A build does not outlive the tab -
- * leaving it cancels; a sync keeps the tabs where they are (`SyncActivity`).
+ * leaving it cancels; a sync keeps the tabs where they are (`SyncActivity`). A node added to the filter
+ * from the tree tells the card (`filterChanges`) and scans anew.
  */
 export class DiffProcessor implements Processor<DiffState, NoEffect> {
   readonly container: ScreenContainer<DiffState, NoEffect>;
@@ -33,6 +35,8 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
   // Only the latest request may change the status: an older one ends after it was cancelled or replaced
   private request = 0;
   private pendingToggles = 0;
+  /** The cancel of the last reset on its way: a new build waits for it - it would be cancelled too. */
+  private cancelling: Promise<void> | null = null;
   /** The folder of each loaded node: a toggle changes what is inside it too. */
   private readonly parents = new Map<number, number>();
   /** The counts of each loaded node, all of them: what it syncs once included again. */
@@ -44,6 +48,7 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
     private readonly syncs: SyncRepository,
     private readonly views: DiffViewStore,
     private readonly activity: SyncActivity,
+    private readonly filterChanges: Changes,
     private readonly errorLog: ErrorLog,
   ) {
     this.container = new ScreenContainer<DiffState, NoEffect>({
@@ -147,6 +152,10 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
       dialog: null,
     }));
     return this.container.launch(async (scope) => {
+      if (this.cancelling) {
+        await this.cancelling;
+        if (!isCurrent()) return;
+      }
       let ready: DiffReady;
       try {
         ready = await this.repository.build(this.profileId, (scanned) => {
@@ -181,8 +190,54 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
       included: {},
       lastSync: null,
     }));
-    return this.repository.cancel(this.profileId).catch((error: unknown) => {
-      this.errorLog.unexpected("diff.reset", error);
+    const cancelling = this.repository
+      .cancel(this.profileId)
+      .catch((error: unknown) => {
+        this.errorLog.unexpected("diff.reset", error);
+      })
+      .finally(() => {
+        if (this.cancelling === cancelling) this.cancelling = null;
+      });
+    this.cancelling = cancelling;
+    return cancelling;
+  }
+
+  /**
+   * Adds a node of the shown diff to the profile's filter - «leave it out from now on» - and scans anew: the
+   * card reads its filter again first (its reset of the diff comes before the new build). Ignored unless the
+   * diff is shown and nothing is on its way; a failure is shown as of the diff, the tree goes.
+   */
+  addToFilter(nodeId: number): Promise<void> {
+    const { status, toggling, addingToFilter } = this.container.state;
+    if (status.type !== "ready" || toggling || addingToFilter !== null) return Promise.resolve();
+    const { run } = status;
+
+    this.container.reduce((s) => ({ ...s, addingToFilter: nodeId }));
+    return this.container.launch(async (scope) => {
+      try {
+        await this.repository.addToFilter(this.profileId, run, nodeId);
+      } catch (error) {
+        scope.reduce((s) => ({ ...s, addingToFilter: null }));
+        const { kind, path } = diffFailureOf(error);
+        // Another build or none: the core's diff is shown again
+        if (kind === "diffStale" || kind === "diffNotReady") {
+          await this.load();
+          return;
+        }
+        if (kind === "unexpected") this.errorLog.unexpected("diff.addToFilter", error);
+        this.forgetTree();
+        scope.reduce((s) => ({
+          ...s,
+          status: { type: "failed", kind, path },
+          checks: {},
+          included: {},
+        }));
+        return;
+      }
+      scope.reduce((s) => ({ ...s, addingToFilter: null }));
+      if (!scope.isActive()) return;
+      this.filterChanges.notify();
+      await this.build();
     });
   }
 

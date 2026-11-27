@@ -71,17 +71,17 @@ export function FilterListView({
   const typed = kind === "mask";
 
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       <ScrollArea viewportClassName={SCROLL_HEIGHT}>
-        <div className="grid gap-3">
-          <ul className="grid gap-1 rounded-lg border border-border p-1">
+        <div className="grid grid-cols-1 gap-3">
+          <ul className="grid grid-cols-1 gap-1 rounded-lg border border-border p-1">
             {state.items.length === 0 && (
               <li className="px-2 py-2 text-sm text-muted-foreground">{emptyText}</li>
             )}
             {state.items.map((folder) => (
               <li
                 key={folder}
-                className="flex min-h-9 items-center gap-2 rounded-md pl-2 hover:bg-muted"
+                className="flex min-h-9 min-w-0 items-center gap-2 rounded-md pl-2 hover:bg-muted"
               >
                 <span className="min-w-0 flex-1 truncate text-sm" title={folder}>
                   {folder}
@@ -109,15 +109,15 @@ export function FilterListView({
           </ul>
 
           {state.inherited.length > 0 && (
-            <div className="grid gap-1">
+            <div className="grid grid-cols-1 gap-1">
               <span className="text-xs tracking-widest text-muted-foreground uppercase">
                 {t("inherited_title")}
               </span>
-              <ul className="grid gap-1">
+              <ul className="grid grid-cols-1 gap-1">
                 {state.inherited.map((folder) => (
                   <li
                     key={folder}
-                    className="truncate px-2 text-sm text-muted-foreground"
+                    className="min-w-0 truncate px-2 text-sm text-muted-foreground"
                     title={folder}
                   >
                     {folder}

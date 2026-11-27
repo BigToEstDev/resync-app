@@ -44,6 +44,8 @@ pub enum CommandError {
     FilterNotFile,
     FilterEmptyMask,
     FilterInvalidMask,
+    /// A node of the diff that is not added to the filter: a link, an entry that could not be read.
+    FilterNotAddable,
     /// The profile may not be scanned or synced: a folder of it is not chosen, missing, not a folder or
     /// unreadable; then the diff: the build was cancelled; there is no ready diff to read.
     FoldersNotChosen,
@@ -138,6 +140,7 @@ impl From<FilterError> for CommandError {
             FilterError::Outside => Self::FilterOutside,
             FilterError::EmptyMask => Self::FilterEmptyMask,
             FilterError::InvalidMask => Self::FilterInvalidMask,
+            FilterError::NotAddable => Self::FilterNotAddable,
         }
     }
 }

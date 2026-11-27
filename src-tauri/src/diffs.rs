@@ -231,6 +231,18 @@ impl Diffs {
         })
     }
 
+    /// The tree of the ready diff `run` - what its node ids are of.
+    pub fn tree(&self, profile: ProfileId, run: RunId) -> Result<Arc<DiffTree>, DiffsError> {
+        match self.slots.get(&profile) {
+            Some(Slot::Ready {
+                run: current, tree, ..
+            }) if *current == run => Ok(tree.clone()),
+            Some(Slot::Ready { .. } | Slot::Building { .. }) => Err(DiffsError::Stale),
+            Some(Slot::Syncing { .. }) => Err(DiffsError::Busy),
+            None => Err(DiffsError::NotReady),
+        }
+    }
+
     /// Starts the sync of the ready diff `run`: from now on it is not built again or changed until
     /// [`Self::end_sync`].
     pub fn begin_sync(&mut self, profile: ProfileId, run: RunId) -> Result<SyncJob, DiffsError> {
@@ -500,6 +512,23 @@ mod tests {
 
         diffs.cancel_sync(profile);
         assert!(job.cancel.is_cancelled());
+    }
+
+    #[test]
+    fn the_tree_is_of_the_ready_build_only() {
+        let mut diffs = Diffs::default();
+        let profile = ProfileId::new();
+        assert_eq!(
+            diffs.tree(profile, RunId(0)).unwrap_err(),
+            DiffsError::NotReady
+        );
+        let old = ready(&mut diffs, profile);
+        let run = ready(&mut diffs, profile);
+
+        assert!(diffs.tree(profile, run).is_ok());
+        assert_eq!(diffs.tree(profile, old).unwrap_err(), DiffsError::Stale);
+        diffs.begin_sync(profile, run).unwrap();
+        assert_eq!(diffs.tree(profile, run).unwrap_err(), DiffsError::Busy);
     }
 
     #[test]

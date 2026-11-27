@@ -31,6 +31,7 @@ pub fn run() {
             commands::filter::settings_filter_add,
             commands::filter::settings_filter_remove,
             commands::filter::profile_filter_add,
+            commands::filter::diff_filter_add,
             commands::filter::profile_filter_remove,
             commands::filter::profile_filter_check,
             commands::filter::profile_filter_global,

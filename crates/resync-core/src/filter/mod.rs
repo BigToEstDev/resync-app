@@ -11,7 +11,7 @@ mod rules;
 mod side;
 
 pub use error::FilterError;
-pub use list::{add_global, add_to_pair, global_inside, remove};
+pub use list::{PathKind, add_global, add_to_pair, global_inside, remove};
 pub use mask::{Mask, add_mask, check_mask, remove_mask};
 pub(crate) use migration::folders_to_rules;
 pub use pair::{PairFiltered, check_pair};

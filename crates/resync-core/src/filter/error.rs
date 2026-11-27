@@ -6,11 +6,13 @@ use thiserror::Error;
 /// Why a rule is not added to a filter.
 #[derive(Debug, Error)]
 pub enum FilterError {
-    #[error("the folder does not exist")]
+    #[error("it does not exist")]
     Missing,
     #[error("it is not a folder")]
     NotFolder,
-    #[error("the folder {path} could not be read: {source}")]
+    #[error("it is not a file")]
+    NotFile,
+    #[error("{path} could not be read: {source}")]
     Unreadable {
         path: PathBuf,
         #[source]
@@ -24,7 +26,7 @@ pub enum FilterError {
     SourceNotChosen,
     #[error("the folder is the source itself")]
     Root,
-    #[error("the folder is not inside the source")]
+    #[error("it is not inside the source")]
     Outside,
     #[error("the mask is empty")]
     EmptyMask,

@@ -41,6 +41,7 @@ pub enum CommandError {
     FilterSourceNotChosen,
     FilterRoot,
     FilterOutside,
+    FilterNotFile,
     FilterEmptyMask,
     FilterInvalidMask,
     /// The profile may not be scanned or synced: a folder of it is not chosen, missing, not a folder or
@@ -128,6 +129,7 @@ impl From<FilterError> for CommandError {
         match error {
             FilterError::Missing => Self::FilterMissing,
             FilterError::NotFolder => Self::FilterNotFolder,
+            FilterError::NotFile => Self::FilterNotFile,
             FilterError::Unreadable { path, source } => unreadable(&path, &source),
             FilterError::Duplicate => Self::FilterDuplicate,
             FilterError::InsideAdded => Self::FilterInsideAdded,

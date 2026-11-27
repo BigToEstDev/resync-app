@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use resync_core::filter::{
-    FilterError, add_global, add_to_pair, check_pair, global_inside, remove,
+    FilterError, PathKind, add_global, add_to_pair, check_pair, global_inside, remove,
 };
 use resync_core::profile::{Profile, ProfileId};
 use tauri::State;
@@ -26,7 +26,10 @@ pub async fn settings_filter_add(
     state: State<'_, AppState>,
     folder: PathBuf,
 ) -> Result<Vec<PathBuf>, CommandError> {
-    change_global(&state, move |filter| add_global(filter, &folder)).await
+    change_global(&state, move |filter| {
+        add_global(filter, PathKind::Folder, &folder)
+    })
+    .await
 }
 
 /// Takes `folder` out of the global filter; as at `settings_filter_add`.
@@ -48,7 +51,7 @@ pub async fn profile_filter_add(
 ) -> Result<Profile, CommandError> {
     let id = parse_profile(&id)?;
     change_own(&state, id, move |filter, source| {
-        add_to_pair(filter, source, &folder)
+        add_to_pair(filter, PathKind::Folder, source, &folder)
     })
     .await
 }

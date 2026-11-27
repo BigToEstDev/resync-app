@@ -10,6 +10,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProcessor } from "@/core/mvi/useProcessor";
 import { DELETION_MODES, type DeletionMode } from "@/core/sync/Deletion";
+import { rulesCount } from "@/features/filter/domain/FilterRules";
 import { ProfileFilterDialog } from "@/features/filter/pres/profile/ProfileFilterDialog";
 import { useDelayedFlag } from "@/hooks/useDelayedFlag";
 
@@ -174,7 +175,7 @@ function CardBody({
         </div>
       )}
       <FilterRow
-        count={state.pair.filter.folders.length}
+        count={rulesCount(state.pair.filter)}
         disabled={busy}
         onEdit={() => processor.openFilter()}
       />
@@ -202,7 +203,7 @@ function CardBody({
   );
 }
 
-/** The filter of the profile: how many folders it has, «Edit» opens it. */
+/** The filter of the profile: how many rules it has - folders, files, masks; «Edit» opens it. */
 function FilterRow({
   count,
   disabled,

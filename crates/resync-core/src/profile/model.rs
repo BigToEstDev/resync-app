@@ -38,8 +38,9 @@ impl Profile {
 
 impl Record for Profile {
     type Id = ProfileId;
-    /// 2 - with `presetId`; a file of 1 is given one by `migrate`.
-    const FORMAT_VERSION: u32 = 2;
+    /// 2 - with `presetId`; 3 - the filter of the pair holds folders, files and masks, in 2 it was a list
+    /// of folders. An older file is brought to it by `migrate`.
+    const FORMAT_VERSION: u32 = 3;
 
     fn id(&self) -> ProfileId {
         self.id

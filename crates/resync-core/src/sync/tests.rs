@@ -13,6 +13,7 @@ use super::copy::{CopyError, copy_file};
 use super::*;
 use crate::cancel::CancelToken;
 use crate::diff::{DiffNode, DiffTree, NodeId, TimeSizeComparer, build};
+use crate::filter::FilterRules;
 use crate::profile::{NotReady, SyncDirection, SyncPair};
 
 struct Fixture {
@@ -36,11 +37,11 @@ impl Fixture {
     }
 
     fn build(&self) -> DiffTree {
-        self.build_filtered(Vec::new())
+        self.build_filtered(FilterRules::default())
     }
 
     /// With `filter` - the pair's own filter.
-    fn build_filtered(&self, filter: Vec<PathBuf>) -> DiffTree {
+    fn build_filtered(&self, filter: FilterRules) -> DiffTree {
         let pair = SyncPair {
             source: Some(self.source.clone()),
             destination: Some(self.destination.clone()),
@@ -50,7 +51,7 @@ impl Fixture {
         };
         build(
             &pair,
-            &[],
+            &FilterRules::default(),
             &TimeSizeComparer,
             &CancelToken::new(),
             &AtomicU64::new(0),
@@ -723,10 +724,35 @@ fn a_folder_of_the_filter_is_left_alone_on_both_sides() {
     write(&f.destination, "cache/old.txt", "old", 0);
     write(&f.source, "a.txt", "a", 0);
 
-    let tree = f.build_filtered(vec![PathBuf::from("cache")]);
+    let tree = f.build_filtered(FilterRules {
+        folders: vec![PathBuf::from("cache")],
+        ..FilterRules::default()
+    });
     f.sync(&tree, &Selection::new(&tree)).unwrap();
 
     assert_eq!(read(&f.dest("a.txt")), "a");
     assert_eq!(read(&f.dest("cache/old.txt")), "old");
     assert!(!f.dest("cache/new.txt").exists());
+}
+
+#[test]
+fn a_file_of_the_filter_is_left_alone_on_both_sides() {
+    let f = Fixture::new();
+    write(&f.source, "notes.txt", "new notes", 0);
+    write(&f.destination, "notes.txt", "old notes", 0);
+    write(&f.source, "a/new.tmp", "new", 0);
+    write(&f.destination, "old.TMP", "old", 0);
+    write(&f.source, "a.txt", "a", 0);
+
+    let tree = f.build_filtered(FilterRules {
+        files: vec![PathBuf::from("notes.txt")],
+        masks: vec!["*.tmp".into()],
+        ..FilterRules::default()
+    });
+    f.sync(&tree, &Selection::new(&tree)).unwrap();
+
+    assert_eq!(read(&f.dest("a.txt")), "a");
+    assert_eq!(read(&f.dest("notes.txt")), "old notes");
+    assert_eq!(read(&f.dest("old.TMP")), "old");
+    assert!(!f.dest("a/new.tmp").exists());
 }

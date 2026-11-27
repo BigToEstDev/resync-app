@@ -11,14 +11,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useProcessor } from "@/core/mvi/useProcessor";
 
-import { FilterListView } from "../list/FilterListView";
-import { FilterProcessor } from "../list/FilterProcessor";
+import { FilterTabs } from "../tabs/FilterTabs";
 
 /**
- * The filter of a profile: the folders inside its pair not synced, on both sides; the folders of the
- * global filter inside the pair - under them, to read. The content - and its processor - exists only
+ * The filter of a profile: what inside its pair is not synced, on both sides - folders, files, masks, each
+ * on its tab; what of the global filter acts in the pair - under them, to read. The content - and its processor - exists only
  * while the dialog is open. `onChanged` - the filter was saved changed.
  */
 export function ProfileFilterDialog({
@@ -60,19 +58,12 @@ function ProfileFilterContent({
   onChanged: () => void;
 }) {
   const { t } = useTranslation("filter");
-  const { profileFilter, folderPicker, errorLog } = useAppContainer();
-  const [state, processor] = useProcessor(
-    () => new FilterProcessor(profileFilter(profileId), folderPicker, errorLog),
-    (effect) => {
-      if (effect.type === "changed") onChanged();
-    },
-  );
-
+  const { profileFilter } = useAppContainer();
   return (
-    <FilterListView
-      state={state}
-      processor={processor}
-      emptyText={t("empty_profile")}
+    <FilterTabs
+      scope="profile"
+      createFilter={() => profileFilter(profileId)}
+      onChanged={onChanged}
       inheritedHint={t("inherited_hint")}
     />
   );

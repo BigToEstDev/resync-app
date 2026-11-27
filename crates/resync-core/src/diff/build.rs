@@ -1,6 +1,6 @@
 //! Building the diff of a pair of folders: both are scanned at once, then matched.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
 
@@ -8,21 +8,21 @@ use super::merge::merge;
 use super::scan::{ScanDir, scan};
 use super::{Comparer, DiffError, DiffTree, Roots};
 use crate::cancel::CancelToken;
-use crate::filter::SideFilter;
+use crate::filter::{FilterRules, SideFilter};
 use crate::profile::{NotReady, SyncPair, check_ready};
 
 /// Scans the source and the destination of `pair` - each in its own thread - and matches them into the
 /// tree of the result. Nothing is scanned unless the pair is ready ([`check_ready`]): every folder chosen
-/// and there, none in the global filter `global`. The folders of the filters - `global` and the pair's
-/// own - are not looked into. `scanned` counts the entries read on both sides, for the progress; `cancel` stops both scans.
+/// and there, none in the global filter `global`. What the filters - `global` and the pair's own -
+/// hold is left out: a folder not looked into, a file not read. `scanned` counts the entries read on both sides, for the progress; `cancel` stops both scans.
 pub fn build(
     pair: &SyncPair,
-    global: &[PathBuf],
+    global: &FilterRules,
     comparer: &dyn Comparer,
     cancel: &CancelToken,
     scanned: &AtomicU64,
 ) -> Result<DiffTree, DiffError> {
-    check_ready(pair, global)?;
+    check_ready(pair, &global.folders)?;
     let (Some(source_root), Some(destination_root)) = (&pair.source, &pair.destination) else {
         return Err(NotReady::NotChosen.into());
     };

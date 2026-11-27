@@ -1,18 +1,19 @@
-import type { FilterFolders, FilterList } from "../domain/FilterList";
+import type { FilterList, FilterView } from "../domain/FilterList";
+import { EMPTY_RULES, type FilterRules, type RuleKind } from "../domain/FilterRules";
 import { filterCommand } from "./filterCommand";
 
-/** The global filter of the settings: absolute paths, for every profile. */
+/** The global filter of the settings: absolute paths and masks, for every profile. */
 export class TauriGlobalFilter implements FilterList {
-  async load(): Promise<FilterFolders> {
-    const folders = await filterCommand<string[]>("settings_filter_get");
-    return { folders, inherited: [], pickFrom: null };
+  async load(): Promise<FilterView> {
+    const rules = await filterCommand<FilterRules>("settings_filter_get");
+    return { rules, inherited: EMPTY_RULES, pickFrom: null };
   }
 
-  add(folder: string): Promise<string[]> {
-    return filterCommand<string[]>("settings_filter_add", { folder });
+  add(kind: RuleKind, value: string): Promise<FilterRules> {
+    return filterCommand<FilterRules>("settings_filter_add", { kind, value });
   }
 
-  remove(folder: string): Promise<string[]> {
-    return filterCommand<string[]>("settings_filter_remove", { folder });
+  remove(kind: RuleKind, value: string): Promise<FilterRules> {
+    return filterCommand<FilterRules>("settings_filter_remove", { kind, value });
   }
 }

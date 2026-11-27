@@ -1,16 +1,20 @@
 //! The settings of the app: how it looks and speaks, how it syncs by default. One file; a missing or
 //! broken one is the defaults.
 
+mod migration;
+
 use std::io;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::filter::FilterRules;
 use crate::json_file;
 use crate::sync::{DeletionMode, VersionNaming};
 
-/// The version of the settings file; a newer app migrates an older file by it.
-const FORMAT_VERSION: u32 = 1;
+/// The version of the settings file; a newer app migrates an older file by it ([`FsSettingsStore::migrate`]).
+/// 2 - the filter holds folders, files and masks; in 1 it was a list of folders.
+const FORMAT_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -33,8 +37,8 @@ pub struct Settings {
     pub deletion: DeletionMode,
     /// How the files in a versions folder are named.
     pub version_naming: VersionNaming,
-    /// The folders not synced in any profile - absolute paths ([`crate::filter`]).
-    pub filter: Vec<PathBuf>,
+    /// What is not synced in any profile - absolute paths and masks ([`crate::filter`]).
+    pub filter: FilterRules,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -51,6 +55,17 @@ pub struct FsSettingsStore {
 impl FsSettingsStore {
     pub fn new(path: impl Into<PathBuf>) -> Self {
         Self { path: path.into() }
+    }
+
+    /// Brings a file of an older version to the current one; run at the start, before anything reads it.
+    /// A file that cannot be read or written is left as it is with a warning - `load` copes with it.
+    pub fn migrate(&self) {
+        if let Err(e) = migration::migrate(&self.path, FORMAT_VERSION) {
+            log::warn!(
+                "the settings are not migrated, {}: {e}",
+                self.path.display()
+            );
+        }
     }
 
     /// Losing the settings is not worth failing the start of the app: a broken file is the defaults.
@@ -103,14 +118,18 @@ mod tests {
             language: Some("ru".into()),
             deletion: DeletionMode::Versioning,
             version_naming: VersionNaming::TimestampFile,
-            filter: vec![PathBuf::from("/data/cache")],
+            filter: FilterRules {
+                folders: vec![PathBuf::from("/data/cache")],
+                files: vec![PathBuf::from("/data/notes.txt")],
+                masks: vec!["*.tmp".into()],
+            },
         };
 
         store(&dir).save(&settings).unwrap();
         assert_eq!(store(&dir).load(), settings);
 
         let text = std::fs::read_to_string(dir.path().join("settings.json")).unwrap();
-        assert!(text.contains("\"version\": 1"));
+        assert!(text.contains("\"version\": 2"));
     }
 
     #[test]
@@ -121,7 +140,7 @@ mod tests {
         std::fs::write(&path, b"{").unwrap();
         assert_eq!(store(&dir).load(), Settings::default());
 
-        std::fs::write(&path, br#"{ "version": 1, "theme": "light" }"#).unwrap();
+        std::fs::write(&path, br#"{ "version": 2, "theme": "light" }"#).unwrap();
         assert_eq!(
             store(&dir).load(),
             Settings {

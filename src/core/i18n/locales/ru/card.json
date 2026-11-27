@@ -24,5 +24,5 @@
 
   "filter_label": "Фильтр",
   "filter_none": "Не задан",
-  "filter_count": "Папок: {{count}}"
+  "filter_count": "Правил: {{count}}"
 }

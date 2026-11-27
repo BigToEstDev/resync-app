@@ -41,6 +41,9 @@ pub enum CommandError {
     FilterSourceNotChosen,
     FilterRoot,
     FilterOutside,
+    FilterNotFile,
+    FilterEmptyMask,
+    FilterInvalidMask,
     /// The profile may not be scanned or synced: a folder of it is not chosen, missing, not a folder or
     /// unreadable; then the diff: the build was cancelled; there is no ready diff to read.
     FoldersNotChosen,
@@ -126,12 +129,15 @@ impl From<FilterError> for CommandError {
         match error {
             FilterError::Missing => Self::FilterMissing,
             FilterError::NotFolder => Self::FilterNotFolder,
+            FilterError::NotFile => Self::FilterNotFile,
             FilterError::Unreadable { path, source } => unreadable(&path, &source),
             FilterError::Duplicate => Self::FilterDuplicate,
             FilterError::InsideAdded => Self::FilterInsideAdded,
             FilterError::SourceNotChosen => Self::FilterSourceNotChosen,
             FilterError::Root => Self::FilterRoot,
             FilterError::Outside => Self::FilterOutside,
+            FilterError::EmptyMask => Self::FilterEmptyMask,
+            FilterError::InvalidMask => Self::FilterInvalidMask,
         }
     }
 }

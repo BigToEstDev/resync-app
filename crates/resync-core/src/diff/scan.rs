@@ -29,8 +29,10 @@ pub(super) enum ScanKind {
     File(FileMeta),
     Dir(ScanDir),
     Link,
-    /// A folder of the filter: its content is not read.
-    Filtered,
+    /// A folder of the filter - its content is not read - or a file of it - its data is not.
+    Filtered {
+        is_dir: bool,
+    },
     /// A folder whose content, or an entry whose data, could not be read.
     Unreadable {
         is_dir: bool,
@@ -39,8 +41,8 @@ pub(super) enum ScanKind {
 }
 
 /// Reads the folder `root`, which exists. Links are not followed; what cannot be read inside is an
-/// [`ScanKind::Unreadable`] entry, the scan goes on; a folder of `filter` is a [`ScanKind::Filtered`]
-/// entry, not looked into. `scanned` grows by one per entry, for the progress.
+/// [`ScanKind::Unreadable`] entry, the scan goes on; a folder or a file of `filter` is a
+/// [`ScanKind::Filtered`] entry, not looked into. `scanned` grows by one per entry, for the progress.
 pub(super) fn scan(
     root: &Path,
     filter: &SideFilter,
@@ -64,12 +66,16 @@ pub(super) fn scan(
                 let file_type = entry.file_type();
                 let kind = if file_type.is_symlink() {
                     ScanKind::Link
-                } else if file_type.is_dir() && is_filtered(root, entry.path(), filter) {
+                } else if file_type.is_dir()
+                    && in_filter(root, entry.path(), |r| filter.holds_folder(r))
+                {
                     walk.skip_current_dir();
-                    ScanKind::Filtered
+                    ScanKind::Filtered { is_dir: true }
                 } else if file_type.is_dir() {
                     stack.open(entry.path().to_path_buf(), entry.file_name().to_os_string());
                     continue;
+                } else if in_filter(root, entry.path(), |r| filter.holds_file(r)) {
+                    ScanKind::Filtered { is_dir: false }
                 } else {
                     match entry.metadata() {
                         Ok(metadata) => ScanKind::File(FileMeta::from(&metadata)),
@@ -121,9 +127,8 @@ pub(super) fn scan(
     }
 }
 
-fn is_filtered(root: &Path, path: &Path, filter: &SideFilter) -> bool {
-    path.strip_prefix(root)
-        .is_ok_and(|relative| filter.holds(relative))
+fn in_filter(root: &Path, path: &Path, holds: impl Fn(&Path) -> bool) -> bool {
+    path.strip_prefix(root).is_ok_and(holds)
 }
 
 fn unreadable(is_dir: bool, error: &io::Error) -> ScanKind {

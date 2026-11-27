@@ -10,7 +10,7 @@ export type DiffAction =
   | { type: "unchanged" }
   | { type: "skip"; reason: "link" }
   | { type: "skip"; reason: "unreadable"; message: string }
-  /** A folder of a filter: not looked into, nothing done to it on either side; not counted. */
+  /** A folder of a filter - not looked into - or a file of it: nothing done to it on either side; not counted. */
   | { type: "skip"; reason: "filtered" };
 
 export type ActionType = DiffAction["type"];

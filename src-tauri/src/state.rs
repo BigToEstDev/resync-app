@@ -32,6 +32,8 @@ impl AppState {
         if let Err(e) = migrate(&profiles_dir, &preset_store, &session) {
             log::error!("the data could not be migrated: {e}");
         }
+        let settings = FsSettingsStore::new(data_dir.join("settings.json"));
+        settings.migrate();
 
         Self {
             presets: Arc::new(Mutex::new(Presets::new(
@@ -39,9 +41,7 @@ impl AppState {
                 Profiles::new(FsProfileStore::new(profiles_dir)),
             ))),
             session: Arc::new(Mutex::new(session)),
-            settings: Arc::new(Mutex::new(FsSettingsStore::new(
-                data_dir.join("settings.json"),
-            ))),
+            settings: Arc::new(Mutex::new(settings)),
             diffs: Arc::default(),
         }
     }

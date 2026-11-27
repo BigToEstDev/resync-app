@@ -159,7 +159,7 @@ mod tests {
         store.save(&docs).unwrap();
 
         let text = fs::read_to_string(dir.path().join(format!("{}.json", docs.id))).unwrap();
-        assert!(text.contains("\"version\": 2"));
+        assert!(text.contains("\"version\": 3"));
     }
 
     #[test]

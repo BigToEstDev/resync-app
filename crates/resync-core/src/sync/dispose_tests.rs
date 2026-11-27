@@ -123,7 +123,7 @@ impl Folders {
         };
         let tree = build(
             &pair,
-            &[],
+            &crate::filter::FilterRules::default(),
             &TimeSizeComparer,
             &CancelToken::new(),
             &AtomicU64::new(0),

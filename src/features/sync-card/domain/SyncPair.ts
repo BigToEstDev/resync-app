@@ -1,4 +1,5 @@
 import { DEFAULT_DELETION_MODE, type DeletionMode } from "@/core/sync/Deletion";
+import { EMPTY_RULES, sameRules, type FilterRules } from "@/features/filter/domain/FilterRules";
 
 /** Which way the files go: from the source to the destination, or both ways. */
 export type SyncDirection = "oneWay" | "twoWay";
@@ -18,10 +19,10 @@ export interface SyncPair {
   /** The versions folder - used with `versioning`, kept while another mode is chosen. */
   versions: string | null;
   /**
-   * The folders not synced, from the root of the pair - changed only through the filter of the profile;
+   * What is not synced, from the root of the pair - changed only through the filter of the profile;
    * a save of the card keeps it as the core has it.
    */
-  filter: string[];
+  filter: FilterRules;
 }
 
 /** The pair of a new profile: no folders, one way, the differences shown, to the trash. */
@@ -32,7 +33,7 @@ export const EMPTY_PAIR: SyncPair = {
   showDiff: true,
   deletion: DEFAULT_DELETION_MODE,
   versions: null,
-  filter: [],
+  filter: EMPTY_RULES,
 };
 
 export type FolderSide = "source" | "destination";
@@ -69,8 +70,7 @@ export function samePair(a: SyncPair, b: SyncPair): boolean {
     a.source === b.source &&
     a.destination === b.destination &&
     a.direction === b.direction &&
-    a.filter.length === b.filter.length &&
-    a.filter.every((folder, i) => folder === b.filter[i])
+    sameRules(a.filter, b.filter)
   );
 }
 

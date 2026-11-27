@@ -1,6 +1,8 @@
 import { MemorySyncActivity, type SyncActivity } from "@/core/activity/SyncActivity";
 import { MemoryChanges, type Changes } from "@/core/changes/Changes";
+import type { FilePicker } from "@/core/dialog/FilePicker";
 import type { FolderPicker } from "@/core/dialog/FolderPicker";
+import { TauriFilePicker } from "@/core/dialog/TauriFilePicker";
 import { TauriFolderPicker } from "@/core/dialog/TauriFolderPicker";
 import { ConsoleErrorLog, type ErrorLog } from "@/core/log/ErrorLog";
 import { TauriWindowService } from "@/core/window/TauriWindowService";
@@ -34,6 +36,7 @@ export interface AppContainer {
   errorLog: ErrorLog;
   window: WindowService;
   folderPicker: FolderPicker;
+  filePicker: FilePicker;
   presets: PresetRepository;
   presetChanges: PresetChanges;
   profiles: ProfileRepository;
@@ -41,9 +44,9 @@ export interface AppContainer {
   profileChanges: Changes;
   syncCard: SyncCardRepository;
   settings: SettingsRepository;
-  /** The folders not synced in any profile. */
+  /** What is not synced in any profile. */
   globalFilter: FilterList;
-  /** The folders of a profile's pair not synced. */
+  /** What of a profile's pair is not synced. */
   profileFilter: (profileId: string) => FilterList;
   /** The global filter changed: what is scanned is another for every profile - the cards read anew. */
   filterChanges: Changes;
@@ -58,6 +61,7 @@ export function createAppContainer(): AppContainer {
     errorLog: new ConsoleErrorLog(),
     window: new TauriWindowService(),
     folderPicker: new TauriFolderPicker(),
+    filePicker: new TauriFilePicker(),
     presets: new TauriPresetRepository(),
     presetChanges: new MemoryPresetChanges(),
     profiles: new TauriProfileRepository(),

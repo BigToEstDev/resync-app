@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { MemoryChanges } from "@/core/changes/Changes";
 import type { FolderPicker } from "@/core/dialog/FolderPicker";
 import type { ErrorLog } from "@/core/log/ErrorLog";
+import { EMPTY_RULES } from "@/features/filter/domain/FilterRules";
 
 import { SyncCardFailure, type SyncCardFailureKind } from "../../domain/SyncCardFailure";
 import type { SyncCardRepository } from "../../domain/SyncCardRepository";
@@ -141,7 +142,7 @@ describe("SyncCardProcessor", () => {
       showDiff: true,
       deletion: "trash",
       versions: null,
-      filter: [],
+      filter: EMPTY_RULES,
     });
   });
 
@@ -343,7 +344,7 @@ describe("SyncCardProcessor", () => {
     processor.container.store.subscribe((state) => states.push(state.status));
 
     repository.filtered = "sourceFiltered";
-    repository.pair = { ...repository.pair, filter: ["cache"] };
+    repository.pair = { ...repository.pair, filter: { ...EMPTY_RULES, folders: ["cache"] } };
     processor.start();
     await flush();
     states.length = 0;
@@ -353,7 +354,7 @@ describe("SyncCardProcessor", () => {
     expect(effects[0]).toEqual({ type: "pairChanged" });
     expect(states).not.toContain("loading");
     expect(processor.container.state).toMatchObject({
-      pair: { filter: ["cache"] },
+      pair: { filter: { folders: ["cache"] } },
       error: { field: "source", kind: "sourceFiltered" },
     });
   });

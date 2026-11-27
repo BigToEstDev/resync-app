@@ -6,13 +6,16 @@
   "inherited_title": "From the global filter",
   "inherited_hint": "Changed in the settings",
   "load_failed": "Could not load the filter",
-  "error_missing": "The folder no longer exists",
+  "error_missing": "It no longer exists",
   "error_not_folder": "It is not a folder",
-  "error_duplicate": "The folder is already in the filter",
+  "error_duplicate": "It is already in the filter",
   "error_inside_added": "The folder is inside a folder of the filter",
   "error_source_not_chosen": "Choose the source first",
   "error_root": "The source itself cannot be added",
-  "error_outside": "The folder must be inside the source",
-  "error_unreadable": "The folder could not be read",
-  "error_busy": "Not while a profile is synced"
+  "error_outside": "It must be inside the source",
+  "error_unreadable": "It could not be read",
+  "error_busy": "Not while a profile is synced",
+  "error_not_file": "It is not a file",
+  "error_empty_mask": "Type a mask",
+  "error_invalid_mask": "A mask is a file name, without / or \\"
 }

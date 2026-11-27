@@ -6,13 +6,16 @@
   "inherited_title": "Из глобального фильтра",
   "inherited_hint": "Изменить — в настройках",
   "load_failed": "Не удалось загрузить фильтр",
-  "error_missing": "Этой папки больше нет",
+  "error_missing": "Этого больше нет",
   "error_not_folder": "Это не папка",
-  "error_duplicate": "Эта папка уже в фильтре",
+  "error_duplicate": "Это уже в фильтре",
   "error_inside_added": "Папка внутри папки из фильтра",
   "error_source_not_chosen": "Сначала выберите источник",
   "error_root": "Сам источник добавить нельзя",
-  "error_outside": "Папка должна быть внутри источника",
-  "error_unreadable": "Не удалось прочитать папку",
-  "error_busy": "Недоступно, пока профиль синхронизируется"
+  "error_outside": "Должно быть внутри источника",
+  "error_unreadable": "Не удалось прочитать",
+  "error_busy": "Недоступно, пока профиль синхронизируется",
+  "error_not_file": "Это не файл",
+  "error_empty_mask": "Введите маску",
+  "error_invalid_mask": "Маска — имя файла, без / и \\"
 }

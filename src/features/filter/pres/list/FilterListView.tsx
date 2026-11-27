@@ -69,10 +69,10 @@ export function FilterListView({
       <ScrollArea viewportClassName={SCROLL_HEIGHT}>
         <div className="grid gap-3">
           <ul className="grid gap-1 rounded-lg border border-border p-1">
-            {state.folders.length === 0 && (
+            {state.items.length === 0 && (
               <li className="px-2 py-2 text-sm text-muted-foreground">{emptyText}</li>
             )}
-            {state.folders.map((folder) => (
+            {state.items.map((folder) => (
               <li
                 key={folder}
                 className="flex min-h-9 items-center gap-2 rounded-md pl-2 hover:bg-muted"

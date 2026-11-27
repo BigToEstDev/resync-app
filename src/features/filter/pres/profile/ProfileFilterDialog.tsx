@@ -62,7 +62,13 @@ function ProfileFilterContent({
   const { t } = useTranslation("filter");
   const { profileFilter, folderPicker, errorLog } = useAppContainer();
   const [state, processor] = useProcessor(
-    () => new FilterProcessor(profileFilter(profileId), folderPicker, errorLog),
+    () =>
+      new FilterProcessor(
+        profileFilter(profileId),
+        "folder",
+        { type: "picker", picker: folderPicker },
+        errorLog,
+      ),
     (effect) => {
       if (effect.type === "changed") onChanged();
     },

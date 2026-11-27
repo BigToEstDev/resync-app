@@ -16,7 +16,13 @@ export function GlobalFilterSection() {
   const { t } = useTranslation(["filter", "settings"]);
   const { globalFilter, folderPicker, filterChanges, errorLog } = useAppContainer();
   const [state, processor] = useProcessor(
-    () => new FilterProcessor(globalFilter, folderPicker, errorLog),
+    () =>
+      new FilterProcessor(
+        globalFilter,
+        "folder",
+        { type: "picker", picker: folderPicker },
+        errorLog,
+      ),
     (effect) => {
       if (effect.type === "changed") filterChanges.notify();
     },

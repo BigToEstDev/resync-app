@@ -136,6 +136,8 @@ function Tree({
       checks={state.checks}
       included={state.included}
       checkable={state.status.type === "ready"}
+      filterable={state.status.type === "ready" && !state.toggling && state.addingToFilter === null}
+      addingToFilter={state.addingToFilter}
       processor={processor}
     />
   );

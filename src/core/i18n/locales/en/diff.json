@@ -32,6 +32,7 @@
   "syncing": "Syncing… {{done}} of {{total}}",
   "syncing_no_diff": "Syncing without showing the differences",
   "sync_progress_label": "Sync progress",
+  "add_to_filter": "Add to filter",
   "check_label": "Exclude {{name}}",
 
   "sync_done": "Synced: {{count}}",

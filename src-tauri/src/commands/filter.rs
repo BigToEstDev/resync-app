@@ -1,16 +1,18 @@
 //! What is not synced: the global filter of the settings and the filter of a profile, rule by rule - a
-//! folder, a file or a mask; what of the global one a profile has.
+//! folder, a file or a mask, also a node of its diff; what of the global one a profile has.
 
 use std::path::Path;
 
+use resync_core::diff::NodeId;
 use resync_core::filter::{
-    FilterError, FilterRules, RuleKind, add_global_rule, add_pair_rule, check_pair, global_in_pair,
-    remove_rule,
+    FilterError, FilterRules, RuleKind, add_global_rule, add_node, add_pair_rule, check_pair,
+    global_in_pair, remove_rule,
 };
 use resync_core::profile::{Profile, ProfileId};
 use tauri::State;
 
 use crate::commands::profiles::parse_profile;
+use crate::diffs::RunId;
 use crate::error::CommandError;
 use crate::state::{AppState, blocking, lock};
 
@@ -73,6 +75,21 @@ pub async fn profile_filter_remove(
         Ok(remove_rule(filter, kind, &value))
     })
     .await
+}
+
+/// Adds the node `node` of the profile's diff `run` to the profile's filter - a folder or a file by its
+/// path from the root of the pair; see `add_node` for the refusals. As at `profile_filter_add`: not while
+/// the profile is synced, its diff is forgotten.
+#[tauri::command]
+pub async fn diff_filter_add(
+    state: State<'_, AppState>,
+    id: String,
+    run: RunId,
+    node: NodeId,
+) -> Result<Profile, CommandError> {
+    let id = parse_profile(&id)?;
+    let tree = lock(&state.diffs).tree(id, run)?;
+    change_own(&state, id, move |filter, _| add_node(filter, &tree, node)).await
 }
 
 /// `sourceFiltered` / `destinationFiltered` when a folder of the profile is in the global filter.

@@ -33,6 +33,8 @@ export interface DiffState {
   included: Record<number, ChangeCounts>;
   /** A toggle is on its way: the sync waits for it. */
   toggling: boolean;
+  /** The node being added to the filter of the profile; the diff is scanned anew after it. */
+  addingToFilter: number | null;
   /** How the last sync ended; shown until the next diff. */
   lastSync: SyncReport | null;
   dialog: DiffDialog | null;
@@ -46,6 +48,7 @@ export const initialDiffState: DiffState = {
   checks: {},
   included: {},
   toggling: false,
+  addingToFilter: null,
   lastSync: null,
   dialog: null,
 };

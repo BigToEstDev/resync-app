@@ -32,4 +32,6 @@ pub enum FilterError {
     EmptyMask,
     #[error("a mask is matched with a name, it holds no `/` nor `\\`")]
     InvalidMask,
+    #[error("a link or an entry that could not be read is not added from the diff")]
+    NotAddable,
 }

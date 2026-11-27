@@ -425,7 +425,10 @@ fn a_folder_of_a_filter_is_shown_but_not_looked_into() {
     write(&f.destination, "global/d.txt", "d", 0);
     write(&f.source, "docs/e.txt", "e", 0);
     let pair = SyncPair {
-        filter: vec![PathBuf::from("own")],
+        filter: crate::filter::FilterRules {
+            folders: vec![PathBuf::from("own")],
+            ..Default::default()
+        },
         ..f.pair()
     };
     let global = [

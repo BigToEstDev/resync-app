@@ -3,6 +3,7 @@ use std::path::{Component, Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::ProfileError;
+use crate::filter::FilterRules;
 use crate::fs_name::{Relation, path_key, relation};
 use crate::sync::DeletionMode;
 
@@ -31,8 +32,8 @@ pub struct SyncPair {
     pub deletion: DeletionMode,
     /// The versions folder - used with [`DeletionMode::Versioning`], kept while another mode is chosen.
     pub versions: Option<PathBuf>,
-    /// The folders not synced, from the root of the pair - on both sides ([`crate::filter`]).
-    pub filter: Vec<PathBuf>,
+    /// What is not synced, from the root of the pair - on both sides ([`crate::filter`]).
+    pub filter: FilterRules,
 }
 
 impl Default for SyncPair {
@@ -44,7 +45,7 @@ impl Default for SyncPair {
             show_diff: true,
             deletion: DeletionMode::default(),
             versions: None,
-            filter: Vec::new(),
+            filter: FilterRules::default(),
         }
     }
 }
@@ -58,7 +59,8 @@ impl SyncPair {
         }
     }
 
-    /// The folders of the filter are relative to the root, under it ([`ProfileError::InvalidFilter`]).
+    /// The folders and the files of the filter are relative to the root, under it
+    /// ([`ProfileError::InvalidFilter`]).
     /// The two folders may not be one folder, nor one inside the other: syncing them would copy a folder
     /// into itself or delete what it copies. The versions folder in use - the same with each of them: the
     /// versions would be synced, or the folders moved into the versions.
@@ -84,16 +86,22 @@ impl SyncPair {
                 }
             }
         }
-        if !self.filter.iter().all(|folder| is_inside_root(folder)) {
+        let filter = &self.filter;
+        if !filter
+            .folders
+            .iter()
+            .chain(&filter.files)
+            .all(|path| is_inside_root(path))
+        {
             return Err(ProfileError::InvalidFilter);
         }
         Ok(())
     }
 }
 
-/// A folder of the filter of a pair: under its root, never the root itself nor out of it.
-fn is_inside_root(folder: &Path) -> bool {
-    let mut parts = folder
+/// A folder or a file of the filter of a pair: under its root, never the root itself nor out of it.
+fn is_inside_root(path: &Path) -> bool {
+    let mut parts = path
         .components()
         .filter(|c| !matches!(c, Component::CurDir))
         .peekable();
@@ -213,21 +221,30 @@ mod tests {
     }
 
     #[test]
-    fn the_filter_holds_only_folders_under_the_root() {
-        let with_filter = |folder: &str| SyncPair {
-            filter: vec![folder.into()],
-            ..pair("/data/docs", "/backup/docs")
-        };
-        assert!(with_filter("cache").validate().is_ok());
-        assert!(with_filter("./a/b").validate().is_ok());
-        for folder in ["", ".", "..", "a/../b", "/data/docs/cache"] {
-            assert!(
-                matches!(
-                    with_filter(folder).validate(),
-                    Err(ProfileError::InvalidFilter)
-                ),
-                "{folder}"
-            );
+    fn the_filter_holds_only_folders_and_files_under_the_root() {
+        let kinds: [fn(&str) -> FilterRules; 2] = [
+            |path| FilterRules {
+                folders: vec![path.into()],
+                ..FilterRules::default()
+            },
+            |path| FilterRules {
+                files: vec![path.into()],
+                ..FilterRules::default()
+            },
+        ];
+        for rules in kinds {
+            let with = |path: &str| SyncPair {
+                filter: rules(path),
+                ..pair("/data/docs", "/backup/docs")
+            };
+            assert!(with("cache").validate().is_ok());
+            assert!(with("./a/b").validate().is_ok());
+            for path in ["", ".", "..", "a/../b", "/data/docs/cache"] {
+                assert!(
+                    matches!(with(path).validate(), Err(ProfileError::InvalidFilter)),
+                    "{path}"
+                );
+            }
         }
     }
 

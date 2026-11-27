@@ -43,7 +43,7 @@ pub async fn sync_run(
     let settings = state.settings.clone();
     let settings = blocking(move || Ok(lock(&settings).load())).await?;
     let ready = pair.clone();
-    let global = settings.filter;
+    let global = settings.filter.folders;
     blocking(move || Ok(check_ready(&ready, &global)?)).await?;
     let naming = settings.version_naming;
     let disposer: Box<dyn Disposer> = match (pair.deletion, pair.versions.clone()) {

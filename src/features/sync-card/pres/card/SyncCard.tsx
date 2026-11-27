@@ -174,7 +174,7 @@ function CardBody({
         </div>
       )}
       <FilterRow
-        count={state.pair.filter.length}
+        count={state.pair.filter.folders.length}
         disabled={busy}
         onEdit={() => processor.openFilter()}
       />

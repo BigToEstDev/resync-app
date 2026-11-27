@@ -102,7 +102,7 @@ pub async fn profile_filter_global(
 
 pub async fn global_filter(state: &AppState) -> Result<Vec<PathBuf>, CommandError> {
     let settings = state.settings.clone();
-    blocking(move || Ok(lock(&settings).load().filter)).await
+    blocking(move || Ok(lock(&settings).load().filter.folders)).await
 }
 
 async fn change_global(
@@ -114,11 +114,11 @@ async fn change_global(
     let filter = blocking(move || {
         let store = lock(&store);
         let mut settings = store.load();
-        settings.filter = change(&settings.filter)?;
+        settings.filter.folders = change(&settings.filter.folders)?;
         store
             .save(&settings)
             .map_err(|e| CommandError::unexpected("settings", e))?;
-        Ok(settings.filter)
+        Ok(settings.filter.folders)
     })
     .await?;
     lock(&state.diffs).discard_all();
@@ -137,7 +137,7 @@ async fn change_own(
     let profile = blocking(move || {
         let presets = lock(&presets);
         let mut sync = presets.profiles().get(id)?.sync;
-        sync.filter = change(&sync.filter, sync.source.as_deref())?;
+        sync.filter.folders = change(&sync.filter.folders, sync.source.as_deref())?;
         Ok(presets.profiles().update_sync(id, sync)?)
     })
     .await?;

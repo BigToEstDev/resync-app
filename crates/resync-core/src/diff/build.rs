@@ -31,7 +31,7 @@ pub fn build(
     let failed = AtomicBool::new(false);
     let stop = || cancel.is_cancelled() || failed.load(Ordering::Relaxed);
     let scan_side = |root: &Path| {
-        let filter = SideFilter::new(root, global, &pair.filter);
+        let filter = SideFilter::new(root, global, &pair.filter.folders);
         let result = scan(root, &filter, &stop, scanned);
         if result.is_err() {
             failed.store(true, Ordering::Relaxed);

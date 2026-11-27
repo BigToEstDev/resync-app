@@ -45,7 +45,10 @@ impl Fixture {
             source: Some(self.source.clone()),
             destination: Some(self.destination.clone()),
             direction: SyncDirection::OneWay,
-            filter,
+            filter: crate::filter::FilterRules {
+                folders: filter,
+                ..Default::default()
+            },
             ..SyncPair::default()
         };
         build(

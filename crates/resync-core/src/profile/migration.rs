@@ -2,10 +2,11 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::store::{Record, Store};
 use super::{DEFAULT_PRESET_NAME, Preset, PresetId, Profile, ProfileError, ProfileName};
+use crate::filter::folders_to_rules;
 use crate::json_file;
 use crate::session::FsSessionStore;
 
@@ -14,6 +15,7 @@ use crate::session::FsSessionStore;
 ///
 /// - no preset - the `Default` one is made, with the tabs the session kept before the presets;
 /// - a profile without a preset (a file of version 1) - goes to the active preset, or the first one;
+/// - the filter of a pair as a list of folders (a file of version 2) - becomes the rules;
 /// - the session points to no preset - it gets that one.
 pub fn migrate(
     profiles_dir: &Path,
@@ -38,7 +40,7 @@ pub fn migrate(
         .filter(|id| all.iter().any(|p| p.id == *id))
         .unwrap_or(all[0].id);
 
-    give_a_preset(profiles_dir, target)?;
+    upgrade_profiles(profiles_dir, target)?;
 
     if current.active_preset != Some(target) {
         current.active_preset = Some(target);
@@ -47,9 +49,10 @@ pub fn migrate(
     Ok(())
 }
 
-/// Puts every profile file without a preset into `preset`. A file that cannot be read or written is
-/// left as it is with a warning: one broken profile must not stop the start.
-fn give_a_preset(profiles_dir: &Path, preset: PresetId) -> Result<(), ProfileError> {
+/// Brings every profile file to the current version: one without a preset goes into `preset`, the
+/// filter of its pair becomes the rules. A file that cannot be read or written is left as it is with a
+/// warning: one broken profile must not stop the start.
+fn upgrade_profiles(profiles_dir: &Path, preset: PresetId) -> Result<(), ProfileError> {
     let entries = match fs::read_dir(profiles_dir) {
         Ok(entries) => entries,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
@@ -64,17 +67,37 @@ fn give_a_preset(profiles_dir: &Path, preset: PresetId) -> Result<(), ProfileErr
         let Ok(Some(Value::Object(mut file))) = json_file::read::<Value>(&path) else {
             continue;
         };
-        if file.contains_key("presetId") {
+        if !upgrade(&mut file, preset) {
             continue;
         }
-
-        file.insert("presetId".into(), Value::String(preset.to_string()));
-        file.insert("version".into(), Value::from(Profile::FORMAT_VERSION));
         if let Err(e) = json_file::write_atomic(&path, &file) {
-            log::warn!("the profile {} keeps no preset: {e}", path.display());
+            log::warn!("the profile {} is not migrated: {e}", path.display());
         }
     }
     Ok(())
+}
+
+/// The steps a profile file still needs, done; whether it changed. Each step looks at the data, not at
+/// the version: a file half migrated by a start that stopped is finished.
+fn upgrade(file: &mut Map<String, Value>, preset: PresetId) -> bool {
+    let mut changed = false;
+    if !file.contains_key("presetId") {
+        file.insert("presetId".into(), Value::String(preset.to_string()));
+        changed = true;
+    }
+    if let Some(Value::Object(sync)) = file.get_mut("sync") {
+        changed |= folders_to_rules(sync);
+    }
+    let current = u64::from(Profile::FORMAT_VERSION);
+    let older = file
+        .get("version")
+        .and_then(Value::as_u64)
+        .is_none_or(|version| version < current);
+    if changed || older {
+        file.insert("version".into(), Value::from(current));
+        changed = true;
+    }
+    changed
 }
 
 #[cfg(test)]
@@ -168,9 +191,37 @@ mod tests {
         assert!(profiles.iter().all(|p| p.preset_id == preset.id));
 
         let text = fs::read_to_string(data.profiles_dir.join(format!("{a}.json"))).unwrap();
-        assert!(text.contains("\"version\": 2"));
+        assert!(text.contains("\"version\": 3"));
         let session = fs::read_to_string(&data.session_path).unwrap();
         assert!(!session.contains("tabOrder"));
+    }
+
+    #[test]
+    fn the_filter_of_a_pair_of_version_2_becomes_the_rules() {
+        let data = Data::new();
+        data.migrate();
+        let preset = data.presets.load_all().unwrap()[0].id;
+        let id = ProfileId::new();
+        let path = data.profiles_dir.join(format!("{id}.json"));
+        fs::create_dir_all(&data.profiles_dir).unwrap();
+        fs::write(
+            &path,
+            format!(
+                r#"{{ "version": 2, "id": "{id}", "presetId": "{preset}", "name": "A", "createdAt": "2026-11-20T00:00:00Z", "sync": {{ "source": "/data/docs", "filter": ["cache"] }} }}"#
+            ),
+        )
+        .unwrap();
+
+        data.migrate();
+
+        let profile = &data.profiles()[0];
+        assert_eq!(profile.sync.filter.folders, vec![PathBuf::from("cache")]);
+        assert!(profile.sync.filter.files.is_empty() && profile.sync.filter.masks.is_empty());
+        assert!(
+            fs::read_to_string(&path)
+                .unwrap()
+                .contains("\"version\": 3")
+        );
     }
 
     #[test]

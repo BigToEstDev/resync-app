@@ -1,9 +1,10 @@
 import type { FilterFolders, FilterList } from "../domain/FilterList";
+import type { FilterRules } from "../domain/FilterRules";
 import { filterCommand } from "./filterCommand";
 
 /** The profile as the core sends it; the filter needs only a part of its pair. */
 interface ProfileDto {
-  sync: { source: string | null; filter: string[] };
+  sync: { source: string | null; filter: FilterRules };
 }
 
 /**
@@ -18,7 +19,7 @@ export class TauriProfileFilter implements FilterList {
       filterCommand<ProfileDto>("profile_get", { id: this.profileId }),
       filterCommand<string[]>("profile_filter_global", { id: this.profileId }),
     ]);
-    return { folders: profile.sync.filter, inherited, pickFrom: profile.sync.source };
+    return { folders: profile.sync.filter.folders, inherited, pickFrom: profile.sync.source };
   }
 
   async add(folder: string): Promise<string[]> {
@@ -26,7 +27,7 @@ export class TauriProfileFilter implements FilterList {
       id: this.profileId,
       folder,
     });
-    return profile.sync.filter;
+    return profile.sync.filter.folders;
   }
 
   async remove(folder: string): Promise<string[]> {
@@ -34,6 +35,6 @@ export class TauriProfileFilter implements FilterList {
       id: this.profileId,
       folder,
     });
-    return profile.sync.filter;
+    return profile.sync.filter.folders;
   }
 }

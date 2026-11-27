@@ -17,15 +17,20 @@ export class TauriProfileFilter implements FilterList {
   async load(): Promise<FilterFolders> {
     const [profile, inherited] = await Promise.all([
       filterCommand<ProfileDto>("profile_get", { id: this.profileId }),
-      filterCommand<string[]>("profile_filter_global", { id: this.profileId }),
+      filterCommand<FilterRules>("profile_filter_global", { id: this.profileId }),
     ]);
-    return { folders: profile.sync.filter.folders, inherited, pickFrom: profile.sync.source };
+    return {
+      folders: profile.sync.filter.folders,
+      inherited: inherited.folders,
+      pickFrom: profile.sync.source,
+    };
   }
 
   async add(folder: string): Promise<string[]> {
     const profile = await filterCommand<ProfileDto>("profile_filter_add", {
       id: this.profileId,
-      folder,
+      kind: "folder",
+      value: folder,
     });
     return profile.sync.filter.folders;
   }
@@ -33,7 +38,8 @@ export class TauriProfileFilter implements FilterList {
   async remove(folder: string): Promise<string[]> {
     const profile = await filterCommand<ProfileDto>("profile_filter_remove", {
       id: this.profileId,
-      folder,
+      kind: "folder",
+      value: folder,
     });
     return profile.sync.filter.folders;
   }

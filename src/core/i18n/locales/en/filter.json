@@ -1,8 +1,6 @@
 {
   "dialog_title": "Profile filter",
-  "dialog_description": "Folders inside the pair that are not synced — neither in the source nor in the destination",
-  "empty_global": "No folders yet",
-  "empty_profile": "No folders yet",
+  "dialog_description": "What inside the pair is not synced — neither in the source nor in the destination",
   "inherited_title": "From the global filter",
   "inherited_hint": "Changed in the settings",
   "load_failed": "Could not load the filter",
@@ -17,5 +15,22 @@
   "error_busy": "Not while a profile is synced",
   "error_not_file": "It is not a file",
   "error_empty_mask": "Type a mask",
-  "error_invalid_mask": "A mask is a file name, without / or \\"
+  "error_invalid_mask": "A mask is a file name, without / or \\",
+  "tab_folders": "Folders",
+  "tab_files": "Files",
+  "tab_masks": "Masks",
+  "folders_title": "Folders not synced",
+  "files_title": "Files not synced",
+  "masks_title": "File masks",
+  "global_folders_description": "Not synced in any profile; a profile whose folder is one of them does not start",
+  "global_files_description": "Not synced in any profile",
+  "global_masks_description": "Files whose name matches are not synced in any profile: * — any characters, ? — one",
+  "profile_folders_description": "Not looked into and not synced",
+  "profile_files_description": "Not synced",
+  "profile_masks_description": "By the file name, in any folder: * — any characters, ? — one",
+  "empty_folders": "No folders yet",
+  "empty_files": "No files yet",
+  "empty_masks": "No masks yet",
+  "mask_placeholder": "*.tmp",
+  "mask_label": "Mask"
 }

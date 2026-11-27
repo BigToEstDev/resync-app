@@ -48,9 +48,6 @@
   "apply_all_failed": "Could not apply to all profiles",
   "apply_all_busy": "Not while a profile is synced",
 
-  "filter_title": "Folders not synced",
-  "filter_description": "Not synced in any profile; a profile whose folder is one of them does not start",
-
   "load_failed": "Could not load the settings",
   "save_failed": "Could not save the setting"
 }

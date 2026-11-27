@@ -150,17 +150,12 @@ impl Merger<'_> {
 
         match (source, destination) {
             // Whatever the other side has: nothing is done to it
-            (Some(Filtered), _) | (_, Some(Filtered)) => {
-                Shape::skip(NodeKind::Folder, SkipReason::Filtered)
+            (Some(Filtered { is_dir }), _) | (_, Some(Filtered { is_dir })) => {
+                Shape::skip(node_kind(is_dir), SkipReason::Filtered)
             }
             (Some(Unreadable { is_dir, message }), _)
             | (_, Some(Unreadable { is_dir, message })) => {
-                let kind = if is_dir {
-                    NodeKind::Folder
-                } else {
-                    NodeKind::File
-                };
-                Shape::skip(kind, SkipReason::Unreadable { message })
+                Shape::skip(node_kind(is_dir), SkipReason::Unreadable { message })
             }
             (Some(Link), _) | (_, Some(Link)) => Shape::skip(NodeKind::Link, SkipReason::Link),
 
@@ -200,5 +195,13 @@ impl Merger<'_> {
             .cmp(&(b.kind != NodeKind::Folder))
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
             .then_with(|| a.name.cmp(&b.name))
+    }
+}
+
+fn node_kind(is_dir: bool) -> NodeKind {
+    if is_dir {
+        NodeKind::Folder
+    } else {
+        NodeKind::File
     }
 }

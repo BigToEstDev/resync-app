@@ -9,6 +9,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::cancel::CancelToken;
+use crate::filter::FilterRules;
 use crate::profile::{NotReady, SyncDirection, SyncPair};
 
 /// A source and a destination in one temporary folder.
@@ -42,11 +43,11 @@ impl Fixture {
     }
 
     fn build(&self) -> Result<DiffTree, DiffError> {
-        self.build_with(&self.pair(), &[])
+        self.build_with(&self.pair(), &FilterRules::default())
     }
 
     /// `global` - the global filter.
-    fn build_with(&self, pair: &SyncPair, global: &[PathBuf]) -> Result<DiffTree, DiffError> {
+    fn build_with(&self, pair: &SyncPair, global: &FilterRules) -> Result<DiffTree, DiffError> {
         build(
             pair,
             global,
@@ -295,7 +296,7 @@ fn nothing_is_scanned_unless_the_pair_is_ready() {
     let build_of = |pair: &SyncPair| {
         build(
             pair,
-            &[],
+            &FilterRules::default(),
             &TimeSizeComparer,
             &CancelToken::new(),
             &AtomicU64::new(0),
@@ -344,7 +345,7 @@ fn a_cancelled_build_stops() {
 
     let result = build(
         &f.pair(),
-        &[],
+        &FilterRules::default(),
         &TimeSizeComparer,
         &cancel,
         &AtomicU64::new(0),
@@ -362,7 +363,7 @@ fn the_progress_counts_both_sides() {
 
     build(
         &f.pair(),
-        &[],
+        &FilterRules::default(),
         &TimeSizeComparer,
         &CancelToken::new(),
         &scanned,
@@ -431,10 +432,13 @@ fn a_folder_of_a_filter_is_shown_but_not_looked_into() {
         },
         ..f.pair()
     };
-    let global = [
-        f.source.join("docs").join("cache"),
-        f.destination.join("global"),
-    ];
+    let global = FilterRules {
+        folders: vec![
+            f.source.join("docs").join("cache"),
+            f.destination.join("global"),
+        ],
+        ..FilterRules::default()
+    };
 
     let tree = f.build_with(&pair, &global).unwrap();
 
@@ -453,10 +457,49 @@ fn a_folder_of_a_filter_is_shown_but_not_looked_into() {
 }
 
 #[test]
+fn a_file_of_a_filter_is_shown_left_out_on_either_side() {
+    let f = Fixture::new();
+    write(&f.source, "own.txt", "a", 0);
+    write(&f.destination, "docs/secret.txt", "b", 0);
+    write(&f.source, "docs/a.TMP", "c", 0);
+    write(&f.destination, "b.tmp", "d", 0);
+    write(&f.source, "docs/e.txt", "e", 0);
+    let pair = SyncPair {
+        filter: FilterRules {
+            files: vec![PathBuf::from("own.txt")],
+            masks: vec!["*.tmp".into()],
+            ..FilterRules::default()
+        },
+        ..f.pair()
+    };
+    let global = FilterRules {
+        files: vec![f.destination.join("docs").join("secret.txt")],
+        ..FilterRules::default()
+    };
+
+    let tree = f.build_with(&pair, &global).unwrap();
+
+    for path in ["own.txt", "docs/secret.txt", "docs/a.TMP", "b.tmp"] {
+        let node = find(&tree, path);
+        assert_eq!(node.action(), &Action::Skip(SkipReason::Filtered), "{path}");
+        assert_eq!(node.kind(), NodeKind::File, "{path}");
+    }
+    assert_eq!(find(&tree, "docs/e.txt").action(), &Action::Add);
+    assert_eq!(tree.root().changes().add, 1);
+    assert_eq!(tree.root().changes().skip, 0);
+}
+
+#[test]
 fn a_side_in_the_global_filter_is_not_scanned() {
     let f = Fixture::new();
     assert!(matches!(
-        f.build_with(&f.pair(), std::slice::from_ref(&f.source)),
+        f.build_with(
+            &f.pair(),
+            &FilterRules {
+                folders: vec![f.source.clone()],
+                ..FilterRules::default()
+            }
+        ),
         Err(DiffError::NotReady(NotReady::SourceFiltered))
     ));
 }

@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use resync_core::filter::{
-    FilterError, PathKind, add_global, add_to_pair, check_pair, global_inside, remove,
+    FilterError, FilterRules, PathKind, add_global, add_to_pair, check_pair, global_inside, remove,
 };
 use resync_core::profile::{Profile, ProfileId};
 use tauri::State;
@@ -16,7 +16,7 @@ use crate::state::{AppState, blocking, lock};
 /// The global filter.
 #[tauri::command]
 pub async fn settings_filter_get(state: State<'_, AppState>) -> Result<Vec<PathBuf>, CommandError> {
-    global_filter(&state).await
+    Ok(global_filter(&state).await?.folders)
 }
 
 /// Adds `folder` to the global filter - see `add_global` for the refusals - and returns the filter as
@@ -78,7 +78,7 @@ pub async fn profile_filter_check(
     let presets = state.presets.clone();
     blocking(move || {
         let sync = lock(&presets).profiles().get(id)?.sync;
-        Ok(check_pair(&sync, &global)?)
+        Ok(check_pair(&sync, &global.folders)?)
     })
     .await
 }
@@ -97,15 +97,15 @@ pub async fn profile_filter_global(
         Ok([sync.source, sync.destination]
             .iter()
             .flatten()
-            .flat_map(|root| global_inside(&global, root))
+            .flat_map(|root| global_inside(&global.folders, root))
             .collect())
     })
     .await
 }
 
-pub async fn global_filter(state: &AppState) -> Result<Vec<PathBuf>, CommandError> {
+pub async fn global_filter(state: &AppState) -> Result<FilterRules, CommandError> {
     let settings = state.settings.clone();
-    blocking(move || Ok(lock(&settings).load().filter.folders)).await
+    blocking(move || Ok(lock(&settings).load().filter)).await
 }
 
 async fn change_global(

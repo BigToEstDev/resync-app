@@ -129,7 +129,7 @@ pub async fn profile_update_sync(
     let id = parse_profile(&id)?;
     lock(&state.diffs).not_syncing(id)?;
     let global = global_filter(&state).await?;
-    check_pair(&sync, &global)?;
+    check_pair(&sync, &global.folders)?;
     let presets = state.presets.clone();
     blocking(move || {
         let presets = lock(&presets);

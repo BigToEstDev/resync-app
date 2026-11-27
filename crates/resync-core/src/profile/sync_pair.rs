@@ -3,7 +3,7 @@ use std::path::{Component, Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::ProfileError;
-use crate::filter::FilterRules;
+use crate::filter::{FilterRules, check_mask};
 use crate::fs_name::{Relation, path_key, relation};
 use crate::sync::DeletionMode;
 
@@ -59,8 +59,8 @@ impl SyncPair {
         }
     }
 
-    /// The folders and the files of the filter are relative to the root, under it
-    /// ([`ProfileError::InvalidFilter`]).
+    /// The folders and the files of the filter are relative to the root, under it; its masks are names,
+    /// trimmed ([`ProfileError::InvalidFilter`]).
     /// The two folders may not be one folder, nor one inside the other: syncing them would copy a folder
     /// into itself or delete what it copies. The versions folder in use - the same with each of them: the
     /// versions would be synced, or the folders moved into the versions.
@@ -87,12 +87,16 @@ impl SyncPair {
             }
         }
         let filter = &self.filter;
-        if !filter
+        let paths_inside = filter
             .folders
             .iter()
             .chain(&filter.files)
-            .all(|path| is_inside_root(path))
-        {
+            .all(|path| is_inside_root(path));
+        let masks_valid = filter
+            .masks
+            .iter()
+            .all(|mask| check_mask(mask).is_ok_and(|checked| checked == mask));
+        if !paths_inside || !masks_valid {
             return Err(ProfileError::InvalidFilter);
         }
         Ok(())
@@ -245,6 +249,24 @@ mod tests {
                     "{path}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn the_masks_of_the_filter_are_names_trimmed() {
+        let with_mask = |mask: &str| SyncPair {
+            filter: FilterRules {
+                masks: vec![mask.into()],
+                ..FilterRules::default()
+            },
+            ..pair("/data/docs", "/backup/docs")
+        };
+        assert!(with_mask("*.tmp").validate().is_ok());
+        for mask in ["", " *.tmp", "cache/*.tmp", r"cache\*.tmp"] {
+            assert!(
+                matches!(with_mask(mask).validate(), Err(ProfileError::InvalidFilter)),
+                "{mask}"
+            );
         }
     }
 

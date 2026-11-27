@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use thiserror::Error;
 
-/// Why a folder is not added to a filter.
+/// Why a rule is not added to a filter.
 #[derive(Debug, Error)]
 pub enum FilterError {
     #[error("the folder does not exist")]
@@ -16,7 +16,7 @@ pub enum FilterError {
         #[source]
         source: io::Error,
     },
-    #[error("the folder is already in the filter")]
+    #[error("the rule is already in the filter")]
     Duplicate,
     #[error("the folder is inside a folder of the filter")]
     InsideAdded,
@@ -26,4 +26,8 @@ pub enum FilterError {
     Root,
     #[error("the folder is not inside the source")]
     Outside,
+    #[error("the mask is empty")]
+    EmptyMask,
+    #[error("a mask is matched with a name, it holds no `/` nor `\\`")]
+    InvalidMask,
 }

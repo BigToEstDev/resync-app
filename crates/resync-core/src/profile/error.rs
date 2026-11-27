@@ -25,7 +25,9 @@ pub enum ProfileError {
     VersionsSamePath,
     #[error("the versions folder is inside the source or the destination, or holds one of them")]
     VersionsNestedPath,
-    #[error("a folder or a file of the filter is not under the root of the pair")]
+    #[error(
+        "a folder or a file of the filter is not under the root of the pair, or a mask is not a name"
+    )]
     InvalidFilter,
     #[error("the profiles could not be read or written: {0}")]
     Io(#[from] io::Error),

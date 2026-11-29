@@ -5,15 +5,8 @@ import { ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-m
 
 import type { DiffAction, DiffNode, Side } from "../../domain/DiffNode";
 import { twoWayLook } from "./actionLook";
-import {
-  checkOf,
-  commonLabel,
-  filterMenu,
-  FilterMenuItem,
-  RowFrame,
-  type RowProps,
-  type Translate,
-} from "./RowFrame";
+import { FilterMenuItem, RowFrame, type RowProps } from "./RowFrame";
+import { checkOf, commonLabel, filterMenu, type Translate } from "./rowParts";
 
 /**
  * A row of a two-way diff: the icon is the side the action is done on - → the destination, ← the source

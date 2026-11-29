@@ -2,15 +2,8 @@ import { useTranslation } from "react-i18next";
 
 import type { DiffAction } from "../../domain/DiffNode";
 import { oneWayLook } from "./actionLook";
-import {
-  checkOf,
-  commonLabel,
-  filterMenu,
-  FilterMenuItem,
-  RowFrame,
-  type RowProps,
-  type Translate,
-} from "./RowFrame";
+import { FilterMenuItem, RowFrame, type RowProps } from "./RowFrame";
+import { checkOf, commonLabel, filterMenu, type Translate } from "./rowParts";
 
 /**
  * A row of a one-way diff: the action is done on the destination - its icon is the kind (added, deleted,

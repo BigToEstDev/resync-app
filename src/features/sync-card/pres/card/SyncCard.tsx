@@ -45,7 +45,8 @@ const FOLDER_LABELS = {
  *
  * `title` - over the folders, the card does not know what (the name of the profile); `onPairChanged` -
  * the folders or the direction were saved changed; `onShowDiffChanged` - whether the differences are
- * shown before the sync, once loaded and on each change; `onBlockedChanged` - whether the profile may not
+ * shown before the sync, once loaded and on each change; `onTwoWayChanged` - whether it syncs both ways,
+ * the same; `onBlockedChanged` - whether the profile may not
  * be scanned or synced now: not loaded, a folder not chosen (the versions folder too, when used), an error
  * shown; `disabled` - nothing of the sync may change now.
  */
@@ -63,6 +64,7 @@ interface CardBodyProps {
   disabled?: boolean;
   onPairChanged?: () => void;
   onShowDiffChanged?: (showDiff: boolean) => void;
+  onTwoWayChanged?: (twoWay: boolean) => void;
   onBlockedChanged?: (blocked: boolean) => void;
 }
 
@@ -71,6 +73,7 @@ function CardBody({
   disabled = false,
   onPairChanged,
   onShowDiffChanged,
+  onTwoWayChanged,
   onBlockedChanged,
 }: CardBodyProps) {
   const { t } = useTranslation(["card", "common", "settings"]);
@@ -97,6 +100,10 @@ function CardBody({
   useEffect(() => {
     if (loaded) onShowDiffChanged?.(showDiff);
   }, [loaded, showDiff, onShowDiffChanged]);
+  const twoWay = state.pair.direction === "twoWay";
+  useEffect(() => {
+    if (loaded) onTwoWayChanged?.(twoWay);
+  }, [loaded, twoWay, onTwoWayChanged]);
   const blocked = !loaded || state.error !== null || !foldersChosen(state.pair);
   useEffect(() => {
     onBlockedChanged?.(blocked);

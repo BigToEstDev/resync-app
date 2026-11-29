@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use resync_core::baseline::BaselineStore;
 use resync_core::profile::{FsPresetStore, FsProfileStore, Presets, Profiles, migrate};
 use resync_core::session::FsSessionStore;
 use resync_core::settings::FsSettingsStore;
@@ -11,7 +12,7 @@ use crate::error::CommandError;
 pub type AppPresets = Presets<FsPresetStore, FsProfileStore>;
 
 /// What the commands share, in the app's data folder: `presets/<id>.json`, `profiles/<id>.json`,
-/// `session.json` and `settings.json`; the diffs - in memory only.
+/// `baselines/<profile id>.json`, `session.json` and `settings.json`; the diffs - in memory only.
 ///
 /// Each part is behind its own lock: the checks of creating a preset or a profile and its save happen as
 /// one step. Two locks are taken in the order of the fields.
@@ -20,6 +21,8 @@ pub struct AppState {
     pub session: Arc<Mutex<FsSessionStore>>,
     pub settings: Arc<Mutex<FsSettingsStore>>,
     pub diffs: Arc<Mutex<Diffs>>,
+    /// No lock: a profile is never diffed and synced at once ([`Diffs`]), each file is written whole.
+    pub baselines: Arc<BaselineStore>,
 }
 
 impl AppState {
@@ -43,6 +46,7 @@ impl AppState {
             session: Arc::new(Mutex::new(session)),
             settings: Arc::new(Mutex::new(settings)),
             diffs: Arc::default(),
+            baselines: Arc::new(BaselineStore::new(data_dir.join("baselines"))),
         }
     }
 }

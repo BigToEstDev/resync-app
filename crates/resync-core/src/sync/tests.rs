@@ -12,18 +12,18 @@ use tempfile::TempDir;
 use super::copy::{CopyError, copy_file};
 use super::*;
 use crate::cancel::CancelToken;
-use crate::diff::{DiffNode, DiffTree, NodeId, TimeSizeComparer, build};
+use crate::diff::{DiffNode, DiffTree, NodeId, Side, TimeSizeComparer, build};
 use crate::filter::FilterRules;
 use crate::profile::{NotReady, SyncDirection, SyncPair};
 
-struct Fixture {
+pub(super) struct Fixture {
     _dir: TempDir,
-    source: PathBuf,
-    destination: PathBuf,
+    pub(super) source: PathBuf,
+    pub(super) destination: PathBuf,
 }
 
 impl Fixture {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let source = dir.path().join("source");
         let destination = dir.path().join("destination");
@@ -52,6 +52,7 @@ impl Fixture {
         build(
             &pair,
             &FilterRules::default(),
+            None,
             &TimeSizeComparer,
             &CancelToken::new(),
             &AtomicU64::new(0),
@@ -89,7 +90,7 @@ fn time(secs: u64) -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(BASE_SECS + secs)
 }
 
-fn write(root: &Path, relative: &str, content: &str, secs: u64) {
+pub(super) fn write(root: &Path, relative: &str, content: &str, secs: u64) {
     let path = root.join(relative);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(&path, content).unwrap();
@@ -101,11 +102,11 @@ fn write(root: &Path, relative: &str, content: &str, secs: u64) {
         .unwrap();
 }
 
-fn read(path: &Path) -> String {
+pub(super) fn read(path: &Path) -> String {
     fs::read_to_string(path).unwrap()
 }
 
-fn find<'a>(tree: &'a DiffTree, path: &str) -> &'a DiffNode {
+pub(super) fn find<'a>(tree: &'a DiffTree, path: &str) -> &'a DiffNode {
     let mut node = tree.root();
     for name in path.split('/') {
         node = tree
@@ -118,21 +119,21 @@ fn find<'a>(tree: &'a DiffTree, path: &str) -> &'a DiffNode {
     node
 }
 
-fn id(tree: &DiffTree, path: &str) -> NodeId {
+pub(super) fn id(tree: &DiffTree, path: &str) -> NodeId {
     find(tree, path).id()
 }
 
 /// Removes for good - the tests leave the trash alone - and remembers what; `fail` - the names it
 /// refuses, `meanwhile` - a change to the disk on the first call.
 #[derive(Default)]
-struct Deleter {
+pub(super) struct Deleter {
     removed: Mutex<Vec<PathBuf>>,
     fail: Vec<&'static str>,
     meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Disposer for Deleter {
-    fn dispose(&self, path: &Path, _relative: &Path) -> io::Result<()> {
+    fn dispose(&self, _side: Side, path: &Path, _relative: &Path) -> io::Result<()> {
         if let Some(change) = self.meanwhile.lock().unwrap().take() {
             change();
         }
@@ -149,13 +150,13 @@ impl Disposer for Deleter {
     }
 
     /// As for good: the copy replaces it.
-    fn before_replace(&self, _path: &Path, _relative: &Path) -> io::Result<()> {
+    fn before_replace(&self, _side: Side, _path: &Path, _relative: &Path) -> io::Result<()> {
         Ok(())
     }
 }
 
 /// Everything in a folder, at any depth, as `/`-joined paths.
-fn listing(root: &Path) -> Vec<String> {
+pub(super) fn listing(root: &Path) -> Vec<String> {
     let mut all: Vec<String> = walkdir::WalkDir::new(root)
         .min_depth(1)
         .into_iter()

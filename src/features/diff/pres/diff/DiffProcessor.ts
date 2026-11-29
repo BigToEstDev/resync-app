@@ -9,7 +9,14 @@ import {
 } from "@/core/mvi/ScreenContainer";
 
 import { diffFailureOf } from "../../domain/DiffFailure";
-import type { ChangeCounts, DiffNode, DiffReady, Toggled } from "../../domain/DiffNode";
+import {
+  NO_CHANGES,
+  type ChangeCounts,
+  type DiffNode,
+  type DiffReady,
+  type Side,
+  type Toggled,
+} from "../../domain/DiffNode";
 import type { DiffRepository } from "../../domain/DiffRepository";
 import type { DiffView, DiffViewStore } from "../../domain/DiffViewStore";
 import { NO_SYNC_PROGRESS } from "../../domain/SyncReport";
@@ -84,6 +91,7 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
         status: ready
           ? { type: "ready", root: ready.root, run: ready.run, totals: ready.totals }
           : { type: "idle" },
+        ...(ready ? { direction: ready.direction } : {}),
         ...(ready ? rootMarks(ready.root) : { checks: {}, included: {} }),
       }));
     });
@@ -93,6 +101,12 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
   setShowDiff(showDiff: boolean): void {
     if (this.container.state.showDiff === showDiff) return;
     this.container.reduce((s) => ({ ...s, showDiff }));
+  }
+
+  /** Whether the profile syncs both ways - as the card of the profile has it. */
+  setTwoWay(twoWay: boolean): void {
+    if (this.container.state.twoWay === twoWay) return;
+    this.container.reduce((s) => ({ ...s, twoWay }));
   }
 
   /** Whether the card lets the profile be scanned and synced now; a build or a sync on goes on. */
@@ -106,13 +120,14 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
    * blocks it.
    */
   build(): Promise<void> {
-    return this.scan(async (scope, { root, run, totals }) => {
+    return this.scan(async (scope, { root, run, totals, direction }) => {
       this.updateView({ run, expanded: [], scrollTop: 0 });
       this.parents.clear();
       this.changes.clear();
       scope.reduce((s) => ({
         ...s,
         status: { type: "ready", root, run, totals },
+        direction,
         ...rootMarks(root),
       }));
     });
@@ -130,6 +145,49 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
       }
       await this.reset();
       scope.reduce((s) => ({ ...s, lastSync: { done: 0, failures: [], cancelled: false } }));
+    });
+  }
+
+  /**
+   * «Compare anew» - two ways only: the core forgets what the last sync left - the folders were
+   * replaced or restored - and the differences are shown anew as at the first sync: nothing is deleted,
+   * what differs is a conflict. Ignored as `build`, and while a node of the shown diff changes.
+   */
+  refresh(): Promise<void> {
+    const { status, blocked, twoWay, refreshing } = this.container.state;
+    const { type } = status;
+    const busy = type === "loading" || type === "building" || type === "syncing";
+    if (!twoWay || refreshing || blocked || busy || (type === "ready" && !this.isFree())) {
+      return Promise.resolve();
+    }
+    this.request += 1;
+    this.container.reduce((s) => ({ ...s, refreshing: true }));
+    return this.container.launch(async (scope) => {
+      try {
+        await this.repository.forgetLastSync(this.profileId);
+      } catch (error) {
+        const { kind, path } = diffFailureOf(error);
+        if (kind === "unexpected") this.errorLog.unexpected("diff.refresh", error);
+        this.forgetTree();
+        scope.reduce((s) => ({
+          ...s,
+          refreshing: false,
+          status: { type: "failed", kind, path },
+          checks: {},
+          included: {},
+        }));
+        return;
+      }
+      // The core's diff is gone with it
+      this.forgetTree();
+      scope.reduce((s) => ({
+        ...s,
+        refreshing: false,
+        status: { type: "idle" },
+        checks: {},
+        included: {},
+      }));
+      if (scope.isActive()) await this.build();
     });
   }
 
@@ -208,8 +266,9 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
    * diff is shown and nothing is on its way; a failure is shown as of the diff, the tree goes.
    */
   addToFilter(nodeId: number): Promise<void> {
-    const { status, toggling, addingToFilter } = this.container.state;
-    if (status.type !== "ready" || toggling || addingToFilter !== null) return Promise.resolve();
+    if (!this.isFree()) return Promise.resolve();
+    const { status } = this.container.state;
+    if (status.type !== "ready") return Promise.resolve();
     const { run } = status;
 
     this.container.reduce((s) => ({ ...s, addingToFilter: nodeId }));
@@ -243,8 +302,8 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
 
   /** Checks or unchecks a node of the shown diff, with all it holds; the core says what changed. */
   toggle(nodeId: number): Promise<void> {
-    const { status } = this.container.state;
-    if (status.type !== "ready") return Promise.resolve();
+    const { status, resolving } = this.container.state;
+    if (status.type !== "ready" || resolving !== null) return Promise.resolve();
     const { run } = status;
 
     this.pendingToggles += 1;
@@ -275,12 +334,63 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
   }
 
   /**
-   * Whether the shown diff can be synced now: something is included, no toggle is on its way, the card
-   * does not block it.
+   * Chooses the version of a conflict of the shown diff - `winner` the side kept, `null` back to the
+   * conflict; the tree loads the node and its folder anew. Ignored unless the diff is shown and nothing is
+   * on its way.
+   */
+  resolve(nodeId: number, winner: Side | null): Promise<void> {
+    if (!this.isFree()) return Promise.resolve();
+    const { status } = this.container.state;
+    if (status.type !== "ready") return Promise.resolve();
+    const { run } = status;
+
+    this.container.reduce((s) => ({ ...s, resolving: nodeId }));
+    return this.container.launch(async (scope) => {
+      try {
+        const resolved = await this.repository.resolve(this.profileId, run, nodeId, winner);
+        this.changes.set(nodeId, resolved.node.changes);
+        const parent = this.parents.get(nodeId);
+        const folders = parent === undefined ? [nodeId] : [parent, nodeId];
+        scope.reduce((s) =>
+          s.status.type === "ready" && s.status.run === run
+            ? {
+                ...s,
+                status: { ...s.status, totals: resolved.totals },
+                ...this.applied(s, nodeId, resolved),
+                reload: { seq: (s.reload?.seq ?? 0) + 1, folders },
+              }
+            : s,
+        );
+      } catch (error) {
+        const { kind } = diffFailureOf(error);
+        // Another build or none: the core's diff is shown again
+        if (kind === "diffStale" || kind === "diffNotReady") void this.load();
+        else this.errorLog.unexpected("diff.resolve", error);
+      } finally {
+        scope.reduce((s) => ({ ...s, resolving: null }));
+      }
+    });
+  }
+
+  /** Whether a node of the shown diff can be changed now: a menu of it chosen - nothing else on its way. */
+  isFree(): boolean {
+    const { status, toggling, resolving, addingToFilter } = this.container.state;
+    return status.type === "ready" && !toggling && resolving === null && addingToFilter === null;
+  }
+
+  /**
+   * Whether the shown diff can be synced now: something is included, no toggle or choice is on its way,
+   * the card does not block it.
    */
   canSync(): boolean {
-    const { status, toggling, blocked } = this.container.state;
-    return status.type === "ready" && status.totals.items > 0 && !toggling && !blocked;
+    const { status, toggling, resolving, blocked } = this.container.state;
+    return (
+      status.type === "ready" &&
+      status.totals.items > 0 &&
+      !toggling &&
+      resolving === null &&
+      !blocked
+    );
   }
 
   /**
@@ -459,8 +569,6 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
     this.views.set(this.profileId, { ...this.views.get(this.profileId), ...patch });
   }
 }
-
-const NO_CHANGES: ChangeCounts = { add: 0, delete: 0, update: 0, skip: 0 };
 
 /** The checkbox and the counts of a new tree: of its root only. */
 function rootMarks(root: DiffNode): Pick<DiffState, "checks" | "included"> {

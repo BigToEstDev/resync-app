@@ -3,7 +3,9 @@
 
 use serde::Serialize;
 
-use crate::diff::{ChangeCounts, DiffNode, DiffTree, NodeId};
+use crate::diff::{
+    ChangeCounts, Comparer, DiffNode, DiffTree, NodeId, ResolveError, ScannedFolder, Side,
+};
 
 /// The state of a node's checkbox - of the node itself and all it holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -91,13 +93,51 @@ impl Selection {
         let Some(state) = self.state(tree, id) else {
             return false;
         };
-        let exclude = state == CheckState::Included;
+        self.set(tree, id, state == CheckState::Included);
+        true
+    }
+
+    /// Chooses the side of the conflict `id` - `None`: back to the conflict ([`DiffTree::resolve`]). The
+    /// node is included with all it holds; a changed folder above it whose changed content is all
+    /// excluded is excluded, as after a toggle.
+    pub fn resolve(
+        &mut self,
+        tree: &mut DiffTree,
+        id: NodeId,
+        winner: Option<Side>,
+        folder: Option<ScannedFolder>,
+        comparer: &dyn Comparer,
+    ) -> Result<(), ResolveError> {
+        let node = tree.node(id).ok_or(ResolveError::NoSuchNode)?;
+        if node.conflict().is_none() {
+            return Err(ResolveError::NotConflict);
+        }
+        let needs_folder = winner.is_some_and(|side| tree.folder_to_scan(id, side).is_some());
+        if needs_folder && folder.is_none() {
+            return Err(ResolveError::FolderNotScanned);
+        }
+        // What an earlier choice made is gone with it: nothing of it stays excluded
+        if matches!(
+            self.state(tree, id),
+            Some(CheckState::Excluded | CheckState::Partial)
+        ) {
+            self.set(tree, id, false);
+        }
+        tree.resolve(id, winner, folder, comparer)?;
+        let len = tree.nodes().len();
+        self.excluded.resize(len, false);
+        self.excluded_below.resize(len, ChangeCounts::default());
+        self.settle_above(tree, id, true);
+        Ok(())
+    }
+
+    /// Excludes or includes a node with all it holds, keeping the rule for the folders above it.
+    fn set(&mut self, tree: &DiffTree, id: NodeId, exclude: bool) {
         let before = self.excluded_counts(tree, id);
         self.set_subtree(tree, id, exclude);
         let after = self.excluded_counts(tree, id);
         self.change_above(tree, id, after, before);
         self.settle_above(tree, id, exclude);
-        true
     }
 
     /// Sets every changed node of the subtree and the counts below them.

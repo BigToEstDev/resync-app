@@ -2,7 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{ChangeCounts, DiffNode, NodeId};
+use super::{ChangeCounts, DiffNode, NodeId, Side};
+use crate::profile::SyncDirection;
 
 /// The plan of a sync - what happens to each file and folder - and the data of the diff the UI shows.
 /// Built by [`super::build`]; the root is the pair of folders itself.
@@ -10,6 +11,7 @@ use super::{ChangeCounts, DiffNode, NodeId};
 pub struct DiffTree {
     nodes: Vec<DiffNode>,
     roots: Roots,
+    direction: SyncDirection,
 }
 
 /// The folders the tree was built of - the sync works on these, not on what the profile has now.
@@ -19,14 +21,36 @@ pub struct Roots {
     pub destination: PathBuf,
 }
 
+impl Roots {
+    pub fn of(&self, side: Side) -> &Path {
+        match side {
+            Side::Source => &self.source,
+            Side::Destination => &self.destination,
+        }
+    }
+}
+
 impl DiffTree {
-    pub(super) fn new(nodes: Vec<DiffNode>, roots: Roots) -> Self {
+    pub(super) fn new(nodes: Vec<DiffNode>, roots: Roots, direction: SyncDirection) -> Self {
         debug_assert!(!nodes.is_empty(), "a tree has its root");
-        Self { nodes, roots }
+        Self {
+            nodes,
+            roots,
+            direction,
+        }
     }
 
     pub fn roots(&self) -> &Roots {
         &self.roots
+    }
+
+    /// The way it was built - the sync of it goes only that way.
+    pub fn direction(&self) -> SyncDirection {
+        self.direction
+    }
+
+    pub(super) fn nodes_mut(&mut self) -> &mut Vec<DiffNode> {
+        &mut self.nodes
     }
 
     /// Every node, the root first; a node's index is its [`NodeId`].

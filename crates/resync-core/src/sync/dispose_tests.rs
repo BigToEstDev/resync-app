@@ -124,6 +124,7 @@ impl Folders {
         let tree = build(
             &pair,
             &crate::filter::FilterRules::default(),
+            None,
             &TimeSizeComparer,
             &CancelToken::new(),
             &AtomicU64::new(0),

@@ -1,4 +1,4 @@
-//! What becomes of a file or a folder of the destination that the sync deletes or replaces: gone for good,
+//! What becomes of a file or a folder that the sync deletes or replaces - on either side: gone for good,
 //! into the trash, into the versions folder ([`super::VersionsDisposer`]).
 
 use std::fs;
@@ -6,17 +6,18 @@ use std::io;
 use std::path::Path;
 
 use super::copy::allow_replace;
+use crate::diff::Side;
 
-/// Takes away what the sync would destroy. `relative` - the path from the root of the destination, for a
-/// disposer that keeps the tree (the versions folder).
+/// Takes away what the sync would destroy. `side` - the folder of the pair it is in, `relative` - the
+/// path from its root: for a disposer that keeps the tree (the versions folder).
 pub trait Disposer: Send + Sync {
     /// A file, or a folder with all it holds, that the sync deletes.
-    fn dispose(&self, path: &Path, relative: &Path) -> io::Result<()>;
+    fn dispose(&self, side: Side, path: &Path, relative: &Path) -> io::Result<()>;
 
     /// The file at `path` is about to be replaced by the new one: called right before it takes its place.
     /// Kept as a deleted one, unless the disposer says the replace itself is enough.
-    fn before_replace(&self, path: &Path, relative: &Path) -> io::Result<()> {
-        self.dispose(path, relative)
+    fn before_replace(&self, side: Side, path: &Path, relative: &Path) -> io::Result<()> {
+        self.dispose(side, path, relative)
     }
 }
 
@@ -25,12 +26,12 @@ pub trait Disposer: Send + Sync {
 pub struct PermanentDisposer;
 
 impl Disposer for PermanentDisposer {
-    fn dispose(&self, path: &Path, _relative: &Path) -> io::Result<()> {
+    fn dispose(&self, _side: Side, path: &Path, _relative: &Path) -> io::Result<()> {
         remove_any(path)
     }
 
     /// The new file takes the old one's place - the old one is gone with it.
-    fn before_replace(&self, _path: &Path, _relative: &Path) -> io::Result<()> {
+    fn before_replace(&self, _side: Side, _path: &Path, _relative: &Path) -> io::Result<()> {
         Ok(())
     }
 }
@@ -63,7 +64,7 @@ impl<B: Bin> TrashDisposer<B> {
 }
 
 impl<B: Bin> Disposer for TrashDisposer<B> {
-    fn dispose(&self, path: &Path, _relative: &Path) -> io::Result<()> {
+    fn dispose(&self, _side: Side, path: &Path, _relative: &Path) -> io::Result<()> {
         self.bin.put(path)
     }
 }

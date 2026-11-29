@@ -11,7 +11,7 @@ use super::copy::{CHUNK_SIZE, CopyError, copy_file};
 use super::order::{Op, Plan, Step, Totals};
 use super::{Disposer, Selection, SyncError};
 use crate::cancel::CancelToken;
-use crate::diff::{DiffTree, NodeId};
+use crate::diff::{Action, DiffTree, NodeId};
 use crate::profile::{NotReady, folder};
 
 /// How far a sync is, shared with the thread that reports it; read with [`Self::snapshot`].
@@ -83,9 +83,24 @@ pub enum FailureReason {
     Io { message: String },
 }
 
-/// Syncs the included nodes of a diff into its destination. First checks that the disk is still as the
-/// diff saw it - if not, nothing is done: [`SyncError::Outdated`]. Nothing is created but what the diff
-/// adds: the destination is there, the caller checked the profile ([`crate::profile::check_ready`]).
+/// A sync done - all of it or a part: what it reports, and which nodes it did.
+#[derive(Debug, Clone, Default)]
+pub struct Synced {
+    pub report: SyncReport,
+    pub done: DoneNodes,
+}
+
+/// The nodes whose own action the sync did; a folder removed whole is all it held.
+#[derive(Debug, Clone, Default)]
+pub struct DoneNodes(HashSet<NodeId>);
+
+impl DoneNodes {
+    pub fn contains(&self, id: NodeId) -> bool {
+        self.0.contains(&id)
+    }
+}
+
+/// Syncs the included nodes of a diff - see [`sync_with`] - and tells how it went.
 pub fn sync(
     tree: &DiffTree,
     selection: &Selection,
@@ -93,11 +108,28 @@ pub fn sync(
     cancel: &CancelToken,
     progress: &SyncProgress,
 ) -> Result<SyncReport, SyncError> {
+    sync_with(tree, selection, disposer, cancel, progress).map(|synced| synced.report)
+}
+
+/// Syncs the included nodes of a diff, each on the side of its action. First checks that the disk is
+/// still as the diff saw it - if not, nothing is done: [`SyncError::Outdated`]. Nothing is created but
+/// what the diff adds: the folders are there, the caller checked the profile
+/// ([`crate::profile::check_ready`]).
+pub fn sync_with(
+    tree: &DiffTree,
+    selection: &Selection,
+    disposer: &dyn Disposer,
+    cancel: &CancelToken,
+    progress: &SyncProgress,
+) -> Result<Synced, SyncError> {
     let plan = Plan::new(tree, selection);
     progress.start(plan.totals());
-    let cancelled = || SyncReport {
-        cancelled: true,
-        ..SyncReport::default()
+    let cancelled = || Synced {
+        report: SyncReport {
+            cancelled: true,
+            ..SyncReport::default()
+        },
+        done: DoneNodes::default(),
     };
 
     match outdated(tree, &plan, cancel) {
@@ -106,7 +138,7 @@ pub fn sync(
         Some(changed) => return Err(SyncError::Outdated { changed }),
     }
     if plan.is_empty() {
-        return Ok(SyncReport::default());
+        return Ok(Synced::default());
     }
     // Gone since the diff (a drive taken out): nothing is created in its place
     let roots = tree.roots();
@@ -127,10 +159,14 @@ pub fn sync(
         progress,
         report: SyncReport::default(),
         failed: HashSet::new(),
+        done: DoneNodes::default(),
         buffer: vec![0; CHUNK_SIZE],
     };
     run.all(&plan);
-    Ok(run.report)
+    Ok(Synced {
+        report: run.report,
+        done: run.done,
+    })
 }
 
 struct Run<'a> {
@@ -142,6 +178,7 @@ struct Run<'a> {
     report: SyncReport,
     /// The nodes that failed: what depends on them is not tried.
     failed: HashSet<NodeId>,
+    done: DoneNodes,
     buffer: Vec<u8>,
 }
 
@@ -170,7 +207,10 @@ impl Run<'_> {
                     continue;
                 }
                 match self.step(step, stage) {
-                    Outcome::Done => self.report.done += step.items,
+                    Outcome::Done => {
+                        self.report.done += step.items;
+                        self.mark_done(step);
+                    }
                     Outcome::Failed(reason) => self.fail(step.node, reason),
                     Outcome::Cancelled => {
                         self.report.cancelled = true;
@@ -178,6 +218,18 @@ impl Run<'_> {
                     }
                 }
             }
+        }
+    }
+
+    /// The removal of what an update replaces is half of it: the update is done with its addition.
+    fn mark_done(&mut self, step: &Step) {
+        let half = step.op == Op::Remove
+            && self
+                .tree
+                .node(step.node)
+                .is_some_and(|node| matches!(node.action, Action::Update { .. }));
+        if !half {
+            self.done.0.insert(step.node);
         }
     }
 
@@ -197,9 +249,16 @@ impl Run<'_> {
             return Outcome::Failed(FailureReason::Changed);
         }
         let roots = self.tree.roots();
+        let Some(side) = self
+            .tree
+            .node(step.node)
+            .and_then(|node| node.action.side())
+        else {
+            return Outcome::Failed(FailureReason::Changed);
+        };
         let (Some(source), Some(target), Some(relative)) = (
-            self.tree.path_in(&roots.source, step.node),
-            self.tree.path_in(&roots.destination, step.node),
+            self.tree.path_in(roots.of(side.other()), step.node),
+            self.tree.path_in(roots.of(side), step.node),
             self.tree.relative_path(step.node),
         ) else {
             return Outcome::Failed(FailureReason::Changed);
@@ -207,7 +266,9 @@ impl Run<'_> {
         let disposer = self.disposer;
 
         let result = match step.op {
-            Op::Remove => disposer.dispose(&target, &relative).map_err(CopyError::Io),
+            Op::Remove => disposer
+                .dispose(side, &target, &relative)
+                .map_err(CopyError::Io),
             Op::CreateFolder => fs::create_dir(&target).map_err(CopyError::Io),
             Op::Copy => {
                 let mut copied = 0;
@@ -221,7 +282,7 @@ impl Run<'_> {
                         copied += n;
                         progress.add(0, n);
                     },
-                    &mut || disposer.before_replace(&target, &relative),
+                    &mut || disposer.before_replace(side, &target, &relative),
                 );
                 // A failed file still moves the bar to its end
                 if result.is_err() {

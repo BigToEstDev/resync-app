@@ -4,20 +4,25 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
 
-use super::merge::merge;
+use super::merge::{Way, merge};
 use super::scan::{ScanDir, scan};
 use super::{Comparer, DiffError, DiffTree, Roots};
+use crate::baseline::Baseline;
 use crate::cancel::CancelToken;
 use crate::filter::{FilterRules, SideFilter};
-use crate::profile::{NotReady, SyncPair, check_ready};
+use crate::profile::{NotReady, SyncDirection, SyncPair, check_ready};
 
 /// Scans the source and the destination of `pair` - each in its own thread - and matches them into the
 /// tree of the result. Nothing is scanned unless the pair is ready ([`check_ready`]): every folder chosen
 /// and there, none in the global filter `global`. What the filters - `global` and the pair's own -
 /// hold is left out: a folder not looked into, a file not read. `scanned` counts the entries read on both sides, for the progress; `cancel` stops both scans.
+///
+/// Two ways the sides are matched against `baseline` - the last sync of the pair; one of other folders
+/// is not used, the sync goes as the first one. One way it is not looked at.
 pub fn build(
     pair: &SyncPair,
     global: &FilterRules,
+    baseline: Option<&Baseline>,
     comparer: &dyn Comparer,
     cancel: &CancelToken,
     scanned: &AtomicU64,
@@ -32,7 +37,7 @@ pub fn build(
     let stop = || cancel.is_cancelled() || failed.load(Ordering::Relaxed);
     let scan_side = |root: &Path| {
         let filter = SideFilter::new(root, global, &pair.filter);
-        let result = scan(root, &filter, &stop, scanned);
+        let result = scan(root, root, &filter, &stop, scanned);
         if result.is_err() {
             failed.store(true, Ordering::Relaxed);
         }
@@ -56,7 +61,15 @@ pub fn build(
         source: source_root.clone(),
         destination: destination_root.clone(),
     };
-    Ok(merge(source, Some(destination), comparer, roots))
+    let way = match pair.direction {
+        SyncDirection::OneWay => Way::One,
+        SyncDirection::TwoWay => Way::Two(
+            baseline
+                .filter(|baseline| baseline.is_of(&roots))
+                .map(|baseline| &baseline.root),
+        ),
+    };
+    Ok(merge(source, Some(destination), comparer, roots, way))
 }
 
 /// The error that stopped the scans, not the `Cancelled` of the side it stopped.

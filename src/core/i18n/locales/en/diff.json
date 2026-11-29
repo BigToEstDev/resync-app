@@ -1,5 +1,8 @@
 {
   "show_differences": "Show differences",
+  "show_differences_hint_two_way": "Remembers what was there after the last sync and compares both sides with it. So it can say: «the file was deleted in the source - I will delete it in the destination too».",
+  "refresh_differences": "Compare anew",
+  "refresh_differences_hint": "Forgets the last sync and compares as if it saw the folders the first time: what is missing on one side is copied there, nothing is deleted; the files that differ on both sides are conflicts.",
   "scanning": "Scanning… {{count}}",
   "checks_hint": "The checked files and folders are left out of the sync",
   "show_all": "Show all",
@@ -10,6 +13,16 @@
   "status_delete": "Will be moved to the trash",
   "status_delete_partial": "The folder stays: something inside is excluded",
   "status_update": "Will be replaced",
+  "status_add_to_destination": "Will be copied to the destination",
+  "status_add_to_source": "Will be copied to the source",
+  "status_delete_in_destination": "Will be deleted in the destination",
+  "status_delete_in_source": "Will be deleted in the source",
+  "status_update_in_destination": "Will be replaced in the destination",
+  "status_update_in_source": "Will be replaced in the source",
+  "status_conflict_both_changed": "Conflict: changed in both the source and the destination - choose a version",
+  "status_conflict_both_new": "Conflict: different in the source and the destination - choose a version",
+  "status_resolved_source": "Conflict: the version of the source is kept",
+  "status_resolved_destination": "Conflict: the version of the destination is kept",
   "status_excluded": "Left out of the sync",
   "status_unchanged": "Unchanged",
   "skip_link": "A link: left as it is",
@@ -17,6 +30,7 @@
   "skip_filtered": "In the filter: not synced",
 
   "changes_label": "Copied: {{add}}, deleted: {{delete}}, replaced: {{update}}, skipped: {{skip}}",
+  "changes_label_two_way": "To the destination: {{toDestination}}, to the source: {{toSource}}, conflicts: {{conflict}}, skipped: {{skip}}",
 
   "error_folders_not_chosen": "Choose the source and the destination",
   "error_source_missing": "The source folder does not exist",
@@ -33,6 +47,9 @@
   "syncing_no_diff": "Syncing without showing the differences",
   "sync_progress_label": "Sync progress",
   "add_to_filter": "Add to filter",
+  "conflict_keep_source": "Keep the version of the source",
+  "conflict_keep_destination": "Keep the version of the destination",
+  "conflict_reset": "Back to the conflict",
   "check_label": "Exclude {{name}}",
 
   "sync_done": "Synced: {{count}}",

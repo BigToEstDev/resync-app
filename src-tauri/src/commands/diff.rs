@@ -3,13 +3,14 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use resync_core::diff::{NodeId, TimeSizeComparer, build};
+use resync_core::cancel::CancelToken;
+use resync_core::diff::{NodeId, Side, TimeSizeComparer, build};
 use resync_core::profile::ProfileId;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::commands::filter::global_filter;
-use crate::diffs::{DiffReady, NodeView, RunId, Toggled};
+use crate::diffs::{DiffReady, NodeView, Resolved, RunId, Toggled};
 use crate::error::CommandError;
 use crate::progress::while_reporting;
 use crate::state::{AppState, blocking, lock};
@@ -40,7 +41,9 @@ pub async fn diff_build(
 
     let (run, cancel) = lock(&state.diffs).start(id)?;
     let diffs = state.diffs.clone();
+    let baselines = state.baselines.clone();
     blocking(move || {
+        let baseline = baselines.for_pair(id, &pair);
         let scanned = AtomicU64::new(0);
         let report = || {
             let progress = DiffProgress {
@@ -52,7 +55,14 @@ pub async fn diff_build(
             }
         };
         let result = while_reporting(report, || {
-            build(&pair, &global, &TimeSizeComparer, &cancel, &scanned)
+            build(
+                &pair,
+                &global,
+                baseline.as_ref(),
+                &TimeSizeComparer,
+                &cancel,
+                &scanned,
+            )
         });
 
         let mut diffs = lock(&diffs);
@@ -104,6 +114,40 @@ pub async fn diff_toggle(
     let id = ProfileId::parse(&id).ok_or(CommandError::NotFound)?;
     let diffs = state.diffs.clone();
     blocking(move || Ok(lock(&diffs).toggle(id, run, node)?)).await
+}
+
+/// Chooses the version of a conflict of the diff `run`: `winner` - the side kept, `null` - back to the
+/// conflict. A folder chosen over a file is read first - its content is added to the other side.
+#[tauri::command]
+pub async fn diff_resolve(
+    state: State<'_, AppState>,
+    id: String,
+    run: RunId,
+    node: NodeId,
+    winner: Option<Side>,
+) -> Result<Resolved, CommandError> {
+    let id = ProfileId::parse(&id).ok_or(CommandError::NotFound)?;
+    let tree = lock(&state.diffs).tree(id, run)?;
+    let to_scan = winner.filter(|side| tree.folder_to_scan(node, *side).is_some());
+    let folder = match to_scan {
+        Some(side) => {
+            let global = global_filter(&state).await?;
+            let presets = state.presets.clone();
+            let folder = blocking(move || {
+                let own = lock(&presets).profiles().get(id)?.sync.filter;
+                Ok(tree.scan_folder(node, side, &global, &own, &CancelToken::new())?)
+            })
+            .await?;
+            Some(folder)
+        }
+        // The tree is not held while it changes: it is not copied then
+        None => {
+            drop(tree);
+            None
+        }
+    };
+    let diffs = state.diffs.clone();
+    blocking(move || Ok(lock(&diffs).resolve(id, run, node, winner, folder)?)).await
 }
 
 /// Stops the build of the profile's diff and forgets the diff - also when the folders change.

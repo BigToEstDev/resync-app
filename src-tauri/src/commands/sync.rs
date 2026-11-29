@@ -1,9 +1,10 @@
 //! The sync of a profile's diff: run it with progress, cancel it.
 
-use resync_core::profile::{ProfileId, check_ready};
+use resync_core::baseline::Baseline;
+use resync_core::profile::{ProfileId, SyncDirection, check_ready};
 use resync_core::sync::{
     DeletionMode, Disposer, PermanentDisposer, ProgressSnapshot, SyncProgress, SyncReport,
-    SystemBin, TrashDisposer, VersionsDisposer, local_now, sync,
+    SystemBin, TrashDisposer, VersionsDisposer, local_now, sync_with,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
@@ -27,8 +28,9 @@ struct SyncProgressEvent {
 /// Syncs the included part of the profile's diff `run`, sending [`PROGRESS_EVENT`] meanwhile; the
 /// deleted and the replaced go as the profile says - for good, to the trash, to its versions folder named
 /// as the settings say. Not unless every folder of the profile is there - nothing is created. The diff is forgotten after it - also when it fails: the folders changed.
-/// `diffStale` - the profile's folders are no longer the ones of the diff; `diffOutdated` - the folders
-/// changed since the diff, nothing is done.
+/// Two ways the baseline is written after it - what was done, the rest as it was.
+/// `diffStale` - the profile's folders or direction are no longer the ones of the diff; `diffOutdated` -
+/// the folders changed since the diff, nothing is done.
 #[tauri::command]
 pub async fn sync_run(
     app: AppHandle,
@@ -60,13 +62,17 @@ pub async fn sync_run(
     let roots = job.tree.roots();
     if pair.source.as_ref() != Some(&roots.source)
         || pair.destination.as_ref() != Some(&roots.destination)
+        || pair.direction != job.tree.direction()
     {
         lock(&state.diffs).end_sync(id, run);
         return Err(CommandError::DiffStale);
     }
 
     let diffs = state.diffs.clone();
+    let baselines = state.baselines.clone();
     blocking(move || {
+        let two_way = pair.direction == SyncDirection::TwoWay;
+        let old = baselines.for_pair(id, &pair);
         let progress = SyncProgress::default();
         let report = || {
             let event = SyncProgressEvent {
@@ -78,7 +84,7 @@ pub async fn sync_run(
             }
         };
         let result = while_reporting(report, || {
-            sync(
+            sync_with(
                 &job.tree,
                 &job.selection,
                 disposer.as_ref(),
@@ -86,13 +92,28 @@ pub async fn sync_run(
                 &progress,
             )
         });
-        lock(&diffs).end_sync(id, run);
-        if let Ok(done) = &result {
-            for failure in &done.failures {
-                log::debug!("sync: {} failed: {:?}", failure.path, failure.reason);
+        let synced = match result {
+            Ok(synced) => synced,
+            Err(error) => {
+                lock(&diffs).end_sync(id, run);
+                return Err(error.into());
+            }
+        };
+        // Before the profile is free again: the next diff is built with it
+        if two_way {
+            let baseline =
+                Baseline::after(&job.tree, old.as_ref(), |node| synced.done.contains(node));
+            // Not written, the old one stays: what was done is alike on both sides, the next diff
+            // finds nothing to do of it
+            if let Err(e) = baselines.save(id, &baseline) {
+                log::error!("sync: the baseline of {id} is not written: {e}");
             }
         }
-        Ok(result?)
+        lock(&diffs).end_sync(id, run);
+        for failure in &synced.report.failures {
+            log::debug!("sync: {} failed: {:?}", failure.path, failure.reason);
+        }
+        Ok(synced.report)
     })
     .await
 }

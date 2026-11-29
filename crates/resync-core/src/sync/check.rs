@@ -7,7 +7,8 @@ use std::path::Path;
 
 use super::order::{Plan, replaces_kind};
 use crate::cancel::CancelToken;
-use crate::diff::{Action, DiffNode, DiffTree, FileMeta, NodeId, NodeKind};
+use crate::diff::{Action, DiffNode, DiffTree, FileMeta, NodeId, NodeKind, Side};
+use crate::profile::SyncDirection;
 
 /// When a node is checked: before anything is done, or after the removals - a file in place of a folder
 /// finds the folder gone then.
@@ -25,28 +26,35 @@ enum Expect {
     File(FileMeta),
 }
 
-/// Whether both sides of a node are as the diff saw them, at `stage`.
+/// Whether both sides of a node are as the diff saw them, at `stage`: the side of its action and the one
+/// it is done from.
 pub(crate) fn is_as_seen(tree: &DiffTree, id: NodeId, stage: Stage) -> bool {
     let Some(node) = tree.node(id) else {
         return false;
     };
+    let Some(side) = node.action.side() else {
+        return true;
+    };
     let roots = tree.roots();
-    let side = |root: &Path, expect: Option<Expect>| {
+    let check = |root: &Path, expect: Option<Expect>| {
         expect.is_none_or(|expect| {
             tree.path_in(root, id)
                 .is_some_and(|path| matches(&path, expect))
         })
     };
-    side(&roots.source, source(node)) && side(&roots.destination, destination(node, stage))
+    check(roots.of(side.other()), from(node, side))
+        && check(roots.of(side), target(node, side, stage))
 }
 
 /// The nodes of the plan that are no longer as the diff saw them; `None` - cancelled.
 pub(crate) fn outdated(tree: &DiffTree, plan: &Plan, cancel: &CancelToken) -> Option<u64> {
     let roots = tree.roots();
+    // One way the destination may be still to be created; two ways both are synced from
+    let destination_may_be_absent = tree.direction() == SyncDirection::OneWay;
     let roots_fine = fs::metadata(&roots.source).is_ok_and(|m| m.is_dir())
         && match fs::metadata(&roots.destination) {
             Ok(metadata) => metadata.is_dir(),
-            Err(e) => e.kind() == ErrorKind::NotFound,
+            Err(e) => destination_may_be_absent && e.kind() == ErrorKind::NotFound,
         };
 
     let mut changed = HashSet::new();
@@ -64,30 +72,32 @@ pub(crate) fn outdated(tree: &DiffTree, plan: &Plan, cancel: &CancelToken) -> Op
     Some(changed.len() as u64)
 }
 
-fn source(node: &DiffNode) -> Option<Expect> {
+/// The side copied from, for an action done on `side`.
+fn from(node: &DiffNode, side: Side) -> Option<Expect> {
     match node.action {
-        Action::Add | Action::Update => Some(match node.kind {
+        Action::Add { .. } | Action::Update { .. } => Some(match node.kind {
             NodeKind::Folder => Expect::Folder,
-            _ => Expect::File(node.source?),
+            _ => Expect::File(node.meta(side.other())?),
         }),
         _ => None,
     }
 }
 
-fn destination(node: &DiffNode, stage: Stage) -> Option<Expect> {
+/// The side the action is done on.
+fn target(node: &DiffNode, side: Side, stage: Stage) -> Option<Expect> {
     match node.action {
-        Action::Add => Some(Expect::Absent),
-        Action::Update if stage == Stage::AfterRemovals && replaces_kind(node) => {
+        Action::Add { .. } => Some(Expect::Absent),
+        Action::Update { .. } if stage == Stage::AfterRemovals && replaces_kind(node) => {
             Some(Expect::Absent)
         }
-        // A file in place of a folder: the destination is the folder
-        Action::Update if node.kind == NodeKind::File && node.destination.is_none() => {
+        // A file in place of a folder: the side has the folder
+        Action::Update { .. } if node.kind == NodeKind::File && node.meta(side).is_none() => {
             Some(Expect::Folder)
         }
-        Action::Update => node.destination.map(Expect::File),
-        Action::Delete => Some(match node.kind {
+        Action::Update { .. } => node.meta(side).map(Expect::File),
+        Action::Delete { .. } => Some(match node.kind {
             NodeKind::Folder => Expect::Folder,
-            _ => Expect::File(node.destination?),
+            _ => Expect::File(node.meta(side)?),
         }),
         _ => None,
     }

@@ -1,5 +1,8 @@
 {
   "show_differences": "Показать отличия",
+  "show_differences_hint_two_way": "Помнит, что было после прошлой синхронизации, и сравнивает обе стороны с этим состоянием. Поэтому может сказать: «файл удалили в источнике — удалю и в назначении».",
+  "refresh_differences": "Сравнить заново",
+  "refresh_differences_hint": "Забывает прошлую синхронизацию и сравнивает так, будто папки видит впервые: чего нет с одной стороны — копируется на неё, ничего не удаляется; разные с обеих сторон файлы — конфликты.",
   "scanning": "Сканирование… {{count}}",
   "checks_hint": "Отмеченные файлы и папки исключаются из синхронизации",
   "show_all": "Показать все",
@@ -10,6 +13,16 @@
   "status_delete": "Будет перемещён в Корзину",
   "status_delete_partial": "Папка останется: внутри есть исключённое",
   "status_update": "Будет заменён",
+  "status_add_to_destination": "Будет скопирован в назначение",
+  "status_add_to_source": "Будет скопирован в источник",
+  "status_delete_in_destination": "Будет удалён в назначении",
+  "status_delete_in_source": "Будет удалён в источнике",
+  "status_update_in_destination": "Будет заменён в назначении",
+  "status_update_in_source": "Будет заменён в источнике",
+  "status_conflict_both_changed": "Конфликт: изменён и в источнике, и в назначении — выберите версию",
+  "status_conflict_both_new": "Конфликт: в источнике и в назначении разный — выберите версию",
+  "status_resolved_source": "Конфликт: остаётся версия источника",
+  "status_resolved_destination": "Конфликт: остаётся версия назначения",
   "status_excluded": "Исключено из синхронизации",
   "status_unchanged": "Без изменений",
   "skip_link": "Ссылка: не трогаем",
@@ -17,6 +30,7 @@
   "skip_filtered": "В фильтре: не синхронизируется",
 
   "changes_label": "Скопировать: {{add}}, удалить: {{delete}}, заменить: {{update}}, пропущено: {{skip}}",
+  "changes_label_two_way": "В назначение: {{toDestination}}, в источник: {{toSource}}, конфликтов: {{conflict}}, пропущено: {{skip}}",
 
   "error_folders_not_chosen": "Выберите источник и назначение",
   "error_source_missing": "Папка-источник не существует",
@@ -33,6 +47,9 @@
   "syncing_no_diff": "Синхронизация без показа отличий",
   "sync_progress_label": "Ход синхронизации",
   "add_to_filter": "Добавить в фильтр",
+  "conflict_keep_source": "Оставить версию источника",
+  "conflict_keep_destination": "Оставить версию назначения",
+  "conflict_reset": "Вернуть конфликт",
   "check_label": "Исключить {{name}}",
 
   "sync_done": "Синхронизировано: {{count}}",

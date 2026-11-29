@@ -6,9 +6,9 @@ use super::Selection;
 use crate::diff::{Action, DiffNode, DiffTree, NodeId, NodeKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Done on the side of the node's action ([`Action::side`]), from the other side.
 pub(crate) enum Op {
-    /// The node in the destination is taken away as the profile says - a file, or a folder with all it
-    /// holds.
+    /// The node on its side is taken away as the profile says - a file, or a folder with all it holds.
     Remove,
     CreateFolder,
     Copy,
@@ -32,8 +32,8 @@ pub struct Totals {
     pub bytes: u64,
 }
 
-/// The removals go first - a file in place of a folder needs the folder gone; then the folders are
-/// created before what goes into them.
+/// The removals go first - on both sides; a file in place of a folder needs the folder gone; then the
+/// folders are created before what goes into them.
 #[derive(Debug, Default)]
 pub(crate) struct Plan {
     pub removals: Vec<Step>,
@@ -73,7 +73,7 @@ pub fn totals(tree: &DiffTree, selection: &Selection) -> Totals {
 /// An update that puts a file where a folder is, or a folder where a file is: the old one is removed
 /// first.
 pub(crate) fn replaces_kind(node: &DiffNode) -> bool {
-    node.action == Action::Update && (node.kind == NodeKind::Folder || node.destination.is_none())
+    matches!(node.action, Action::Update { .. }) && node.kinds_differ()
 }
 
 struct Walk<'a> {
@@ -96,18 +96,18 @@ impl Walk<'_> {
             }
             match (&node.action, node.kind) {
                 // Whole - only with nothing left out or skipped inside: those stay where they are
-                (Action::Delete, NodeKind::Folder) => {
+                (Action::Delete { .. }, NodeKind::Folder) => {
                     if self.selection.excluded_below(id) == 0 && node.changes.skip == 0 {
                         out.push(step(id, Op::Remove, 1 + node.changes.changed(), 0));
                         continue;
                     }
                 }
-                (Action::Delete, _) => {
+                (Action::Delete { .. }, _) => {
                     out.push(step(id, Op::Remove, 1, 0));
                     continue;
                 }
                 // Counted by its addition
-                (Action::Update, _) if replaces_kind(node) => {
+                (Action::Update { .. }, _) if replaces_kind(node) => {
                     out.push(step(id, Op::Remove, 0, 0));
                 }
                 _ => {}
@@ -126,11 +126,11 @@ impl Walk<'_> {
             if self.skipped(id) {
                 continue;
             }
-            if matches!(node.action, Action::Add | Action::Update) {
+            if let Action::Add { side } | Action::Update { side } = node.action {
                 match node.kind {
                     NodeKind::Folder => out.push(step(id, Op::CreateFolder, 1, 0)),
                     NodeKind::File => {
-                        let bytes = node.source.map_or(0, |meta| meta.size);
+                        let bytes = node.meta(side.other()).map_or(0, |meta| meta.size);
                         out.push(step(id, Op::Copy, 1, bytes));
                     }
                     NodeKind::Link => {}

@@ -41,6 +41,7 @@
   --color-diff-added: var(--diff-added);
   --color-diff-deleted: var(--diff-deleted);
   --color-diff-modified: var(--diff-modified);
+  --color-diff-conflict: var(--diff-conflict);
 
   --color-brand-dark: var(--brand-dark);
   --color-brand-teal: var(--brand-teal);
@@ -105,6 +106,7 @@
   --diff-added: var(--success);
   --diff-deleted: var(--destructive);
   --diff-modified: #b7791f;
+  --diff-conflict: #7c3aed;
 }
 
 /* Dark theme - as in script4video. The background is lighter than the sections (cards) on it */
@@ -134,6 +136,7 @@
   --diff-added: var(--success);
   --diff-deleted: var(--destructive);
   --diff-modified: #e0a526;
+  --diff-conflict: #a78bfa;
 }
 
 @layer base {

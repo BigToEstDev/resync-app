@@ -1,5 +1,11 @@
 import type { DiffFailureKind } from "../../domain/DiffFailure";
-import type { ChangeCounts, CheckState, DiffNode, SyncTotals } from "../../domain/DiffNode";
+import type {
+  ChangeCounts,
+  CheckState,
+  DiffDirection,
+  DiffNode,
+  SyncTotals,
+} from "../../domain/DiffNode";
 import type { SyncFailure, SyncProgress, SyncReport } from "../../domain/SyncReport";
 
 /**
@@ -21,6 +27,12 @@ export type DiffDialog = { type: "failures"; failures: SyncFailure[] } | { type:
 
 export interface DiffState {
   status: DiffStatus;
+  /** The way the shown diff was built: its tree shows the actions so. */
+  direction: DiffDirection;
+  /** The profile syncs both ways, as the card has it: the differences can be updated (`refreshing`). */
+  twoWay: boolean;
+  /** «Compare anew» is on its way: what the last sync left is being forgotten. */
+  refreshing: boolean;
   /** The differences are shown before the sync; off - the button scans and syncs at once. */
   showDiff: boolean;
   /** The card says the profile may not be scanned or synced now: a folder not chosen, an error shown. */
@@ -33,6 +45,13 @@ export interface DiffState {
   included: Record<number, ChangeCounts>;
   /** A toggle is on its way: the sync waits for it. */
   toggling: boolean;
+  /** The conflict whose version is being chosen: the sync and the menus wait for it. */
+  resolving: number | null;
+  /**
+   * The folders the tree loads anew - the node of a chosen conflict and the folder it is in; `seq` grows
+   * with each.
+   */
+  reload: { seq: number; folders: number[] } | null;
   /** The node being added to the filter of the profile; the diff is scanned anew after it. */
   addingToFilter: number | null;
   /** How the last sync ended; shown until the next diff. */
@@ -42,12 +61,17 @@ export interface DiffState {
 
 export const initialDiffState: DiffState = {
   status: { type: "loading" },
+  direction: "oneWay",
+  twoWay: false,
+  refreshing: false,
   showDiff: true,
   blocked: true,
   showAll: false,
   checks: {},
   included: {},
   toggling: false,
+  resolving: null,
+  reload: null,
   addingToFilter: null,
   lastSync: null,
   dialog: null,

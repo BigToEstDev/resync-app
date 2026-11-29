@@ -1,7 +1,7 @@
 use resync_core::profile::Preset;
 use tauri::State;
 
-use super::profiles::parse_preset;
+use super::profiles::{forget_baselines, parse_preset};
 use crate::error::CommandError;
 use crate::state::{AppState, blocking, lock};
 
@@ -59,9 +59,13 @@ pub async fn preset_delete(state: State<'_, AppState>, id: String) -> Result<(),
     })
     .await?;
 
-    let mut diffs = lock(&state.diffs);
-    for profile in deleted {
-        diffs.discard(profile.id);
+    let ids: Vec<_> = deleted.iter().map(|profile| profile.id).collect();
+    {
+        let mut diffs = lock(&state.diffs);
+        for &id in &ids {
+            diffs.discard(id);
+        }
     }
+    forget_baselines(&state, ids).await;
     Ok(())
 }

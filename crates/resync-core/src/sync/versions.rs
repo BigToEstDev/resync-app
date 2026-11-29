@@ -1,6 +1,6 @@
-//! The versions folder: the deleted and the replaced files of the destination are moved into it, under the
-//! side they came from (`dest`), the path from the root kept, named as [`VersionNaming`] says. A folder goes
-//! file by file - each named by itself. No spaces in the names it makes.
+//! The versions folder: the deleted and the replaced files are moved into it, under the side they came
+//! from ([`SOURCE_SIDE`], [`DESTINATION_SIDE`]), the path from the root kept, named as [`VersionNaming`]
+//! says. A folder goes file by file - each named by itself. No spaces in the names it makes.
 
 use std::ffi::OsString;
 use std::fs::{self, File};
@@ -13,9 +13,18 @@ use time::macros::format_description;
 use super::VersionNaming;
 use super::copy::allow_replace;
 use super::dispose::{Disposer, remove_any};
+use crate::diff::Side;
 
-/// The folder of the side in the versions folder: one way, only the destination changes.
+/// The folders of the sides in the versions folder; one way only the destination changes.
+pub const SOURCE_SIDE: &str = "source";
 pub const DESTINATION_SIDE: &str = "dest";
+
+fn side_folder(side: Side) -> &'static str {
+    match side {
+        Side::Source => SOURCE_SIDE,
+        Side::Destination => DESTINATION_SIDE,
+    }
+}
 
 /// The time of a sync in the names of its versions: `2026-11-24_101500`.
 pub fn version_stamp(at: OffsetDateTime) -> String {
@@ -77,26 +86,23 @@ impl<R: Rename> VersionsDisposer<R> {
         }
     }
 
-    /// Where the version of the file at `relative` goes, before a taken name is dealt with.
-    fn wanted(&self, relative: &Path) -> PathBuf {
+    /// Where the version of the file at `relative` of `side` goes, before a taken name is dealt with.
+    fn wanted(&self, side: Side, relative: &Path) -> PathBuf {
+        let side = side_folder(side);
         match self.naming {
-            VersionNaming::Replace => self.root.join(DESTINATION_SIDE).join(relative),
+            VersionNaming::Replace => self.root.join(side).join(relative),
             VersionNaming::TimestampFile => self
                 .root
-                .join(DESTINATION_SIDE)
+                .join(side)
                 .join(with_suffix(relative, &self.stamp)),
-            VersionNaming::TimestampFolder => self
-                .root
-                .join(&self.stamp)
-                .join(DESTINATION_SIDE)
-                .join(relative),
+            VersionNaming::TimestampFolder => self.root.join(&self.stamp).join(side).join(relative),
         }
     }
 
     /// The place of the version, its folders made: a taken name is replaced (only the latest is kept) or
     /// numbered: `_2`, `_3`.
-    fn place(&self, relative: &Path) -> io::Result<PathBuf> {
-        let wanted = self.wanted(relative);
+    fn place(&self, side: Side, relative: &Path) -> io::Result<PathBuf> {
+        let wanted = self.wanted(side, relative);
         if let Some(folder) = wanted.parent() {
             fs::create_dir_all(folder)?;
         }
@@ -113,8 +119,8 @@ impl<R: Rename> VersionsDisposer<R> {
             .expect("a free number is found before the numbers run out"))
     }
 
-    fn keep(&self, path: &Path, relative: &Path) -> io::Result<()> {
-        let target = self.place(relative)?;
+    fn keep(&self, side: Side, path: &Path, relative: &Path) -> io::Result<()> {
+        let target = self.place(side, relative)?;
         match self.rename.rename(path, &target) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == ErrorKind::CrossesDevices => {
@@ -127,9 +133,9 @@ impl<R: Rename> VersionsDisposer<R> {
 }
 
 impl<R: Rename> Disposer for VersionsDisposer<R> {
-    fn dispose(&self, path: &Path, relative: &Path) -> io::Result<()> {
+    fn dispose(&self, side: Side, path: &Path, relative: &Path) -> io::Result<()> {
         if !fs::symlink_metadata(path)?.is_dir() {
-            return self.keep(path, relative);
+            return self.keep(side, path, relative);
         }
         for entry in walkdir::WalkDir::new(path).min_depth(1) {
             let entry = entry?;
@@ -140,7 +146,7 @@ impl<R: Rename> Disposer for VersionsDisposer<R> {
                 .path()
                 .strip_prefix(path)
                 .expect("the walk stays inside the folder");
-            self.keep(entry.path(), &relative.join(inside))?;
+            self.keep(side, entry.path(), &relative.join(inside))?;
         }
         // Only the emptied folders are left
         fs::remove_dir_all(path)

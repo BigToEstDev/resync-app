@@ -1,6 +1,6 @@
-//! The sync of a diff: what the user left in it is done to the destination - created, copied, the deleted
-//! and the replaced taken away as the profile says (for good, the trash, the versions folder) - with
-//! progress and cancel.
+//! The sync of a diff: what the user left in it is done on the side of each action - created, copied,
+//! the deleted and the replaced taken away as the profile says (for good, the trash, the versions
+//! folder) - with progress and cancel.
 
 mod check;
 mod copy;
@@ -17,13 +17,18 @@ pub use deletion::{DeletionMode, VersionNaming};
 pub use dispose::{Bin, Disposer, PermanentDisposer, SystemBin, TrashDisposer};
 pub use error::SyncError;
 pub use order::{Totals, totals};
-pub use run::{FailureReason, ProgressSnapshot, SyncFailure, SyncProgress, SyncReport, sync};
+pub use run::{
+    DoneNodes, FailureReason, ProgressSnapshot, SyncFailure, SyncProgress, SyncReport, Synced,
+    sync, sync_with,
+};
 pub use selection::{CheckState, Selection};
 pub use versions::{
-    DESTINATION_SIDE, FsRename, Rename, VersionsDisposer, local_now, version_stamp,
+    DESTINATION_SIDE, FsRename, Rename, SOURCE_SIDE, VersionsDisposer, local_now, version_stamp,
 };
 
 #[cfg(test)]
 mod dispose_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod two_way_tests;

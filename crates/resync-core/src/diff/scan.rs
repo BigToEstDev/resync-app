@@ -42,9 +42,11 @@ pub(super) enum ScanKind {
 
 /// Reads the folder `root`, which exists. Links are not followed; what cannot be read inside is an
 /// [`ScanKind::Unreadable`] entry, the scan goes on; a folder or a file of `filter` is a
-/// [`ScanKind::Filtered`] entry, not looked into. `scanned` grows by one per entry, for the progress.
+/// [`ScanKind::Filtered`] entry, not looked into - by its path from `base`, the root of the side `root`
+/// is in (or is). `scanned` grows by one per entry, for the progress.
 pub(super) fn scan(
     root: &Path,
+    base: &Path,
     filter: &SideFilter,
     stop: &(dyn Fn() -> bool + Sync),
     scanned: &AtomicU64,
@@ -67,14 +69,14 @@ pub(super) fn scan(
                 let kind = if file_type.is_symlink() {
                     ScanKind::Link
                 } else if file_type.is_dir()
-                    && in_filter(root, entry.path(), |r| filter.holds_folder(r))
+                    && in_filter(base, entry.path(), |r| filter.holds_folder(r))
                 {
                     walk.skip_current_dir();
                     ScanKind::Filtered { is_dir: true }
                 } else if file_type.is_dir() {
                     stack.open(entry.path().to_path_buf(), entry.file_name().to_os_string());
                     continue;
-                } else if in_filter(root, entry.path(), |r| filter.holds_file(r)) {
+                } else if in_filter(base, entry.path(), |r| filter.holds_file(r)) {
                     ScanKind::Filtered { is_dir: false }
                 } else {
                     match entry.metadata() {

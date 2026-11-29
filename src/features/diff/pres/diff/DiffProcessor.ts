@@ -103,6 +103,12 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
     this.container.reduce((s) => ({ ...s, showDiff }));
   }
 
+  /** Whether the profile syncs both ways - as the card of the profile has it. */
+  setTwoWay(twoWay: boolean): void {
+    if (this.container.state.twoWay === twoWay) return;
+    this.container.reduce((s) => ({ ...s, twoWay }));
+  }
+
   /** Whether the card lets the profile be scanned and synced now; a build or a sync on goes on. */
   setBlocked(blocked: boolean): void {
     if (this.container.state.blocked === blocked) return;
@@ -139,6 +145,49 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
       }
       await this.reset();
       scope.reduce((s) => ({ ...s, lastSync: { done: 0, failures: [], cancelled: false } }));
+    });
+  }
+
+  /**
+   * «Compare anew» - two ways only: the core forgets what the last sync left - the folders were
+   * replaced or restored - and the differences are shown anew as at the first sync: nothing is deleted,
+   * what differs is a conflict. Ignored as `build`, and while a node of the shown diff changes.
+   */
+  refresh(): Promise<void> {
+    const { status, blocked, twoWay, refreshing } = this.container.state;
+    const { type } = status;
+    const busy = type === "loading" || type === "building" || type === "syncing";
+    if (!twoWay || refreshing || blocked || busy || (type === "ready" && !this.isFree())) {
+      return Promise.resolve();
+    }
+    this.request += 1;
+    this.container.reduce((s) => ({ ...s, refreshing: true }));
+    return this.container.launch(async (scope) => {
+      try {
+        await this.repository.forgetLastSync(this.profileId);
+      } catch (error) {
+        const { kind, path } = diffFailureOf(error);
+        if (kind === "unexpected") this.errorLog.unexpected("diff.refresh", error);
+        this.forgetTree();
+        scope.reduce((s) => ({
+          ...s,
+          refreshing: false,
+          status: { type: "failed", kind, path },
+          checks: {},
+          included: {},
+        }));
+        return;
+      }
+      // The core's diff is gone with it
+      this.forgetTree();
+      scope.reduce((s) => ({
+        ...s,
+        refreshing: false,
+        status: { type: "idle" },
+        checks: {},
+        included: {},
+      }));
+      if (scope.isActive()) await this.build();
     });
   }
 

@@ -24,6 +24,11 @@ export interface DiffRepository {
    * of the pair - and forgets the diff: what is scanned is another now.
    */
   addToFilter(profileId: string, run: number, nodeId: number): Promise<void>;
+  /**
+   * Forgets what the last two-way sync left - the folders were replaced or restored: the next diff goes as
+   * the first one, which deletes nothing. The diff is forgotten too.
+   */
+  forgetLastSync(profileId: string): Promise<void>;
   /** Stops the build and forgets the diff. */
   cancel(profileId: string): Promise<void>;
 }

@@ -28,6 +28,7 @@ export function ProfileWorkspace({ profileId, title }: { profileId: string; titl
     (showDiff: boolean) => processor.setShowDiff(showDiff),
     [processor],
   );
+  const setTwoWay = useCallback((twoWay: boolean) => processor.setTwoWay(twoWay), [processor]);
   const setBlocked = useCallback((blocked: boolean) => processor.setBlocked(blocked), [processor]);
 
   return (
@@ -40,6 +41,7 @@ export function ProfileWorkspace({ profileId, title }: { profileId: string; titl
           disabled={state.status.type === "building" || state.status.type === "syncing"}
           onPairChanged={() => void processor.reset()}
           onShowDiffChanged={setShowDiff}
+          onTwoWayChanged={setTwoWay}
           onBlockedChanged={setBlocked}
         />
       }

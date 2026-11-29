@@ -1,5 +1,8 @@
 {
   "show_differences": "Show differences",
+  "show_differences_hint_two_way": "Remembers what was there after the last sync and compares both sides with it. So it can say: «the file was deleted in the source - I will delete it in the destination too».",
+  "refresh_differences": "Compare anew",
+  "refresh_differences_hint": "Forgets the last sync and compares as if it saw the folders the first time: what is missing on one side is copied there, nothing is deleted; the files that differ on both sides are conflicts.",
   "scanning": "Scanning… {{count}}",
   "checks_hint": "The checked files and folders are left out of the sync",
   "show_all": "Show all",

@@ -107,6 +107,14 @@ class FakeRepository implements DiffRepository {
     this.kept = null;
   };
 
+  forgotten: string[] = [];
+  forgetFailure: unknown = null;
+  forgetLastSync = async (id: string) => {
+    this.forgotten.push(id);
+    if (this.forgetFailure) throw this.forgetFailure;
+    this.kept = null;
+  };
+
   progress(scanned: number) {
     this.onProgress(scanned);
   }
@@ -810,6 +818,59 @@ describe("DiffProcessor", () => {
       expect(log.logged).toEqual(["diff.resolve"]);
       expect(processor.container.state.status).toMatchObject({ type: "ready" });
       expect(processor.container.state.reload).toBeNull();
+    });
+  });
+
+  describe("update the differences", () => {
+    it("is only two ways: the core forgets the last sync, then the differences are built", async () => {
+      const { processor, repository } = await started();
+      await processor.refresh();
+      expect(repository.forgotten).toEqual([]);
+
+      processor.setTwoWay(true);
+      await built(processor, repository, "twoWay");
+      const refreshing = processor.refresh();
+      expect(processor.container.state.refreshing).toBe(true);
+      await settled();
+      expect(repository.forgotten).toEqual([PROFILE]);
+      expect(processor.container.state.status).toEqual({ type: "building", scanned: 0 });
+      expect(processor.container.state.refreshing).toBe(false);
+
+      repository.finish(node(0, ""), TOTALS, "twoWay");
+      await refreshing;
+      expect(processor.container.state.status).toMatchObject({ type: "ready", run: 2 });
+    });
+
+    it("waits for a build, a choice of a conflict, the card", async () => {
+      const { processor, repository } = await started();
+      processor.setTwoWay(true);
+      void processor.build();
+      await processor.refresh();
+      expect(repository.forgotten).toEqual([]);
+      repository.finish(node(0, ""), TOTALS, "twoWay");
+      await settled();
+
+      repository.resolveGate = new Promise(() => {});
+      void processor.resolve(0, "source");
+      await processor.refresh();
+      expect(repository.forgotten).toEqual([]);
+    });
+
+    it("shows a failure, the diff goes", async () => {
+      const { processor, repository, log } = await started();
+      processor.setTwoWay(true);
+      await built(processor, repository, "twoWay");
+      repository.forgetFailure = new DiffFailure("syncBusy");
+
+      await processor.refresh();
+
+      expect(processor.container.state.status).toEqual({
+        type: "failed",
+        kind: "syncBusy",
+        path: null,
+      });
+      expect(processor.container.state.refreshing).toBe(false);
+      expect(log.logged).toEqual([]);
     });
   });
 });

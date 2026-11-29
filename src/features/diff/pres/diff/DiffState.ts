@@ -29,6 +29,10 @@ export interface DiffState {
   status: DiffStatus;
   /** The way the shown diff was built: its tree shows the actions so. */
   direction: DiffDirection;
+  /** The profile syncs both ways, as the card has it: the differences can be updated (`refreshing`). */
+  twoWay: boolean;
+  /** «Compare anew» is on its way: what the last sync left is being forgotten. */
+  refreshing: boolean;
   /** The differences are shown before the sync; off - the button scans and syncs at once. */
   showDiff: boolean;
   /** The card says the profile may not be scanned or synced now: a folder not chosen, an error shown. */
@@ -58,6 +62,8 @@ export interface DiffState {
 export const initialDiffState: DiffState = {
   status: { type: "loading" },
   direction: "oneWay",
+  twoWay: false,
+  refreshing: false,
   showDiff: true,
   blocked: true,
   showAll: false,

@@ -20,7 +20,7 @@ function call<T>(command: string, args: Record<string, unknown>): Promise<T> {
 
 /**
  * The diff through `diff_build` / `diff_get` / `diff_children` / `diff_toggle` / `diff_resolve` /
- * `diff_filter_add` / `diff_cancel` and the `diff-progress` event.
+ * `diff_filter_add` / `profile_baseline_forget` / `diff_cancel` and the `diff-progress` event.
  */
 export class TauriDiffRepository implements DiffRepository {
   async build(profileId: string, onProgress: (scanned: number) => void): Promise<DiffReady> {
@@ -54,6 +54,10 @@ export class TauriDiffRepository implements DiffRepository {
   async addToFilter(profileId: string, run: number, nodeId: number): Promise<void> {
     // The profile it returns is read by the card on its own
     await call<unknown>("diff_filter_add", { id: profileId, run, node: nodeId });
+  }
+
+  forgetLastSync(profileId: string): Promise<void> {
+    return call<void>("profile_baseline_forget", { id: profileId });
   }
 
   cancel(profileId: string): Promise<void> {

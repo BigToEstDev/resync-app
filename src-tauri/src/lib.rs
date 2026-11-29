@@ -42,6 +42,7 @@ pub fn run() {
             commands::presets::preset_rename,
             commands::presets::preset_delete,
             commands::profiles::profiles_list,
+            commands::profiles::profile_baseline_forget,
             commands::profiles::profiles_reorder,
             commands::profiles::profiles_set_active,
             commands::profiles::profile_create,

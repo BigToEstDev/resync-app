@@ -85,6 +85,27 @@ pub async fn profiles_set_deletion(
     blocking(move || Ok(lock(&presets).profiles().set_deletion_of_all(deletion)?)).await
 }
 
+/// Forgets what the last two-way sync of the profile left - the folders were replaced or restored: the
+/// next diff goes as the first one, which deletes nothing. The diff built with it is forgotten too;
+/// `syncBusy` while the profile is synced.
+#[tauri::command]
+pub async fn profile_baseline_forget(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<(), CommandError> {
+    let id = parse_profile(&id)?;
+    lock(&state.diffs).not_syncing(id)?;
+    let baselines = state.baselines.clone();
+    blocking(move || {
+        baselines
+            .remove(id)
+            .map_err(|e| CommandError::unexpected("baseline", e))
+    })
+    .await?;
+    lock(&state.diffs).discard(id);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn profile_delete(state: State<'_, AppState>, id: String) -> Result<(), CommandError> {
     let id = parse_profile(&id)?;

@@ -6,6 +6,7 @@ mod compare;
 mod error;
 mod merge;
 mod node;
+mod resolve;
 mod scan;
 mod tree;
 mod two_way;
@@ -16,6 +17,7 @@ pub use error::DiffError;
 pub use node::{
     Action, ChangeCounts, ConflictKind, DiffNode, FileMeta, NodeId, NodeKind, Side, SkipReason,
 };
+pub use resolve::{ResolveError, ScannedFolder};
 pub use tree::{DiffTree, Roots};
 
 #[cfg(test)]

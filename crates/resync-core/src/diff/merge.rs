@@ -44,6 +44,26 @@ pub(super) fn merge(
     DiffTree::new(merger.nodes, roots, direction)
 }
 
+/// The content of a folder of `side` as the children of `parent` - a node of `nodes` with none: two
+/// ways, each copied to the other side. Returns their counts.
+pub(super) fn graft(
+    nodes: &mut Vec<DiffNode>,
+    parent: NodeId,
+    side: Side,
+    dir: ScanDir,
+    comparer: &dyn Comparer,
+) -> ChangeCounts {
+    let mut merger = Merger {
+        comparer,
+        two_way: true,
+        nodes: std::mem::take(nodes),
+    };
+    let (source, destination) = on_side(side, dir);
+    let changes = merger.merge_children(parent, source, destination, None);
+    *nodes = merger.nodes;
+    changes
+}
+
 /// An entry of a side that is synced: not a link, not of the filter, read.
 pub(super) enum Entry {
     File(FileMeta),
@@ -167,6 +187,10 @@ impl Merger<'_> {
             destination: shape.destination,
             changes: ChangeCounts::default(),
             children: Vec::new(),
+            conflict: match shape.action {
+                Action::Conflict { kind } => Some(kind),
+                _ => None,
+            },
         });
         id
     }

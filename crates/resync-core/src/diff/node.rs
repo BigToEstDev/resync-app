@@ -160,9 +160,19 @@ pub struct ChangeCounts {
     /// Not synced until the user chooses a side.
     pub conflict: u64,
     pub skip: u64,
+    /// The added, deleted and updated by the side they are done on: the same ones as by their kind.
+    pub to_source: u64,
+    pub to_destination: u64,
 }
 
 impl ChangeCounts {
+    /// The count of one action.
+    pub(crate) fn of(action: &Action) -> Self {
+        let mut counts = Self::default();
+        counts.count(action);
+        counts
+    }
+
     pub(crate) fn count(&mut self, action: &Action) {
         match action {
             Action::Add { .. } => self.add += 1,
@@ -172,6 +182,11 @@ impl ChangeCounts {
             // Not a problem to look at: the user chose it
             Action::Skip(SkipReason::Filtered) | Action::Unchanged => {}
             Action::Skip(_) => self.skip += 1,
+        }
+        match action.side() {
+            Some(Side::Source) => self.to_source += 1,
+            Some(Side::Destination) => self.to_destination += 1,
+            None => {}
         }
     }
 
@@ -192,6 +207,8 @@ impl ChangeCounts {
             update: self.update.saturating_sub(other.update),
             conflict: self.conflict.saturating_sub(other.conflict),
             skip: self.skip.saturating_sub(other.skip),
+            to_source: self.to_source.saturating_sub(other.to_source),
+            to_destination: self.to_destination.saturating_sub(other.to_destination),
         }
     }
 
@@ -201,6 +218,8 @@ impl ChangeCounts {
         self.update += other.update;
         self.conflict += other.conflict;
         self.skip += other.skip;
+        self.to_source += other.to_source;
+        self.to_destination += other.to_destination;
     }
 
     /// Added, deleted and updated - what the sync does something to; not the conflicts nor the skipped.
@@ -233,6 +252,8 @@ pub struct DiffNode {
     pub(crate) changes: ChangeCounts,
     #[serde(rename = "hasChildren", serialize_with = "has_any")]
     pub(crate) children: Vec<NodeId>,
+    /// Two ways: the conflict the node was built with - kept when a side is chosen, to go back to it.
+    pub(crate) conflict: Option<ConflictKind>,
 }
 
 fn has_any<S: Serializer>(children: &[NodeId], serializer: S) -> Result<S::Ok, S::Error> {
@@ -271,6 +292,11 @@ impl DiffNode {
 
     pub fn changes(&self) -> ChangeCounts {
         self.changes
+    }
+
+    /// The conflict it was built with, a side chosen or not.
+    pub fn conflict(&self) -> Option<ConflictKind> {
+        self.conflict
     }
 
     /// Whether the two sides have it as different kinds: a folder on one, a file on the other. The node

@@ -131,7 +131,9 @@ fn each_file_gets_its_action() {
             delete: 1,
             update: 1,
             conflict: 0,
-            skip: 0
+            skip: 0,
+            to_source: 0,
+            to_destination: 3,
         }
     );
 }
@@ -157,7 +159,9 @@ fn a_folder_counts_the_changes_at_any_depth() {
             delete: 1,
             update: 0,
             conflict: 0,
-            skip: 0
+            skip: 0,
+            to_source: 0,
+            to_destination: 4,
         }
     );
     assert_eq!(find(&tree, "docs/a").action(), &ADD);

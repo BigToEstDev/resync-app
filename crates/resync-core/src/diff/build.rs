@@ -37,7 +37,7 @@ pub fn build(
     let stop = || cancel.is_cancelled() || failed.load(Ordering::Relaxed);
     let scan_side = |root: &Path| {
         let filter = SideFilter::new(root, global, &pair.filter);
-        let result = scan(root, &filter, &stop, scanned);
+        let result = scan(root, root, &filter, &stop, scanned);
         if result.is_err() {
             failed.store(true, Ordering::Relaxed);
         }

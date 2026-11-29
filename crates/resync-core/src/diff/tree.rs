@@ -49,6 +49,10 @@ impl DiffTree {
         self.direction
     }
 
+    pub(super) fn nodes_mut(&mut self) -> &mut Vec<DiffNode> {
+        &mut self.nodes
+    }
+
     /// Every node, the root first; a node's index is its [`NodeId`].
     pub(crate) fn nodes(&self) -> &[DiffNode] {
         &self.nodes

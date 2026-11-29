@@ -10,7 +10,9 @@ use super::tests::{Deleter, Fixture, find, id, listing, read, write};
 use super::*;
 use crate::baseline::{BaseEntry, Baseline};
 use crate::cancel::CancelToken;
-use crate::diff::{Action, ConflictKind, DiffTree, Side, TimeSizeComparer, build};
+use crate::diff::{
+    Action, ConflictKind, DiffTree, NodeId, NodeKind, ResolveError, Side, TimeSizeComparer, build,
+};
 use crate::filter::FilterRules;
 use crate::profile::{SyncDirection, SyncPair};
 
@@ -246,4 +248,186 @@ fn a_cancelled_sync_leaves_the_baseline_as_it_was() {
 
     assert!(synced.report.cancelled);
     assert!(baseline.root.is_empty());
+}
+
+// --- the counts by side, the choice of a conflict ---
+
+fn resolve(tree: &mut DiffTree, selection: &mut Selection, path: &str, winner: Option<Side>) {
+    let node = id(tree, path);
+    let folder = winner
+        .filter(|side| tree.folder_to_scan(node, *side).is_some())
+        .map(|side| {
+            tree.scan_folder(
+                node,
+                side,
+                &FilterRules::default(),
+                &FilterRules::default(),
+                &CancelToken::new(),
+            )
+            .unwrap()
+        });
+    selection
+        .resolve(tree, node, winner, folder, &TimeSizeComparer)
+        .unwrap();
+}
+
+/// Syncs the included part of `tree` and diffs again with the baseline it leaves.
+fn sync_and_diff(f: &Fixture, tree: &DiffTree, selection: &Selection) -> DiffTree {
+    let (report, baseline) = f.run(tree, selection, &Deleter::default(), None);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    f.diff(Some(&baseline))
+}
+
+#[test]
+fn the_changes_are_counted_by_the_side_they_are_done_on() {
+    let f = Fixture::new();
+    write(&f.source, "docs/a.txt", "a", 0);
+    write(&f.destination, "b.txt", "b", 0);
+
+    let summary = f.diff(None).summary();
+
+    assert_eq!((summary.to_destination, summary.to_source), (2, 1));
+    assert_eq!(
+        summary.to_destination + summary.to_source,
+        summary.changed()
+    );
+}
+
+#[test]
+fn a_conflict_takes_the_version_chosen() {
+    let f = Fixture::new();
+    write(&f.source, "both.txt", "one", 0);
+    write(&f.destination, "both.txt", "the other", 0);
+    let mut tree = f.diff(None);
+    let mut selection = Selection::new(&tree);
+
+    resolve(
+        &mut tree,
+        &mut selection,
+        "both.txt",
+        Some(Side::Destination),
+    );
+
+    let node = find(&tree, "both.txt");
+    assert_eq!(node.action(), &Action::Update { side: Side::Source });
+    assert_eq!(node.conflict(), Some(ConflictKind::BothNew));
+    let summary = tree.summary();
+    assert_eq!(
+        (summary.conflict, summary.update, summary.to_source),
+        (0, 1, 1)
+    );
+    assert_eq!(
+        selection.state(&tree, node.id()),
+        Some(CheckState::Included)
+    );
+
+    let next = sync_and_diff(&f, &tree, &selection);
+    assert_eq!(read(&f.source.join("both.txt")), "the other");
+    assert_nothing_to_do(&next);
+}
+
+#[test]
+fn a_choice_goes_back_to_the_conflict_and_to_another_side() {
+    let f = Fixture::new();
+    write(&f.source, "both.txt", "one", 0);
+    write(&f.destination, "both.txt", "the other", 0);
+    write(&f.source, "left.txt", "l", 0);
+    let mut tree = f.diff(None);
+    let built = tree.summary();
+    let mut selection = Selection::new(&tree);
+
+    resolve(&mut tree, &mut selection, "both.txt", Some(Side::Source));
+    assert!(selection.toggle(&tree, id(&tree, "both.txt")));
+    resolve(&mut tree, &mut selection, "both.txt", None);
+
+    assert_eq!(tree.summary(), built);
+    assert_eq!(selection.state(&tree, id(&tree, "both.txt")), None);
+    assert_eq!(selection.included_changes(&tree, NodeId::ROOT), Some(built));
+
+    // Excluded before: included with the new choice
+    resolve(
+        &mut tree,
+        &mut selection,
+        "both.txt",
+        Some(Side::Destination),
+    );
+    assert_eq!(
+        selection.state(&tree, id(&tree, "both.txt")),
+        Some(CheckState::Included)
+    );
+}
+
+#[test]
+fn a_folder_chosen_over_a_file_is_read_and_added_with_its_content() {
+    let f = Fixture::new();
+    write(&f.source, "kind", "a file", 0);
+    write(&f.destination, "kind/inner.txt", "i", 0);
+    let mut tree = f.diff(None);
+    let mut selection = Selection::new(&tree);
+    let node = id(&tree, "kind");
+    assert_eq!(
+        selection.resolve(
+            &mut tree,
+            node,
+            Some(Side::Destination),
+            None,
+            &TimeSizeComparer
+        ),
+        Err(ResolveError::FolderNotScanned)
+    );
+
+    resolve(&mut tree, &mut selection, "kind", Some(Side::Destination));
+
+    assert_eq!(
+        find(&tree, "kind").action(),
+        &Action::Update { side: Side::Source }
+    );
+    assert_eq!(
+        find(&tree, "kind/inner.txt").action(),
+        &Action::Add { side: Side::Source }
+    );
+    assert_eq!(tree.summary().to_source, 2);
+    let next = sync_and_diff(&f, &tree, &selection);
+    assert_eq!(read(&f.source.join("kind/inner.txt")), "i");
+    assert_nothing_to_do(&next);
+}
+
+#[test]
+fn a_file_chosen_over_a_folder_replaces_it() {
+    let f = Fixture::new();
+    write(&f.source, "kind", "a file", 0);
+    write(&f.destination, "kind/inner.txt", "i", 0);
+    let mut tree = f.diff(None);
+    let mut selection = Selection::new(&tree);
+
+    // The folder first, then the file: what the folder put below is not synced
+    resolve(&mut tree, &mut selection, "kind", Some(Side::Destination));
+    resolve(&mut tree, &mut selection, "kind", Some(Side::Source));
+
+    let node = find(&tree, "kind");
+    assert_eq!(node.kind(), NodeKind::File);
+    assert_eq!(
+        node.action(),
+        &Action::Update {
+            side: Side::Destination
+        }
+    );
+    assert_eq!(tree.summary().changed(), 1);
+    let next = sync_and_diff(&f, &tree, &selection);
+    assert_eq!(read(&f.destination.join("kind")), "a file");
+    assert_nothing_to_do(&next);
+}
+
+#[test]
+fn only_a_conflict_is_chosen() {
+    let f = Fixture::new();
+    write(&f.source, "left.txt", "l", 0);
+    let mut tree = f.diff(None);
+    let mut selection = Selection::new(&tree);
+    let node = id(&tree, "left.txt");
+
+    assert_eq!(
+        selection.resolve(&mut tree, node, Some(Side::Source), None, &TimeSizeComparer),
+        Err(ResolveError::NotConflict)
+    );
 }

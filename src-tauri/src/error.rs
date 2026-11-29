@@ -1,4 +1,4 @@
-use resync_core::diff::DiffError;
+use resync_core::diff::{DiffError, ResolveError};
 use resync_core::filter::{FilterError, PairFiltered};
 use resync_core::profile::{NotReady, ProfileError};
 use resync_core::sync::SyncError;
@@ -168,7 +168,11 @@ impl From<DiffsError> for CommandError {
             DiffsError::NotReady => Self::DiffNotReady,
             DiffsError::Stale => Self::DiffStale,
             DiffsError::Busy => Self::SyncBusy,
-            DiffsError::NoSuchNode => Self::NotFound,
+            DiffsError::NoSuchNode | DiffsError::Resolve(ResolveError::NoSuchNode) => {
+                Self::NotFound
+            }
+            // The UI offers the choice only for a conflict, and the folder is read before
+            DiffsError::Resolve(error) => Self::unexpected("diff resolve", error),
         }
     }
 }

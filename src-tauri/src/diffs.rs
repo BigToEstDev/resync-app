@@ -5,7 +5,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use resync_core::cancel::CancelToken;
-use resync_core::diff::{ChangeCounts, DiffNode, DiffTree, NodeId};
+use resync_core::diff::{
+    ChangeCounts, DiffNode, DiffTree, NodeId, ResolveError, ScannedFolder, Side, TimeSizeComparer,
+};
 use resync_core::profile::ProfileId;
 use resync_core::sync::{CheckState, Selection, Totals, totals};
 use serde::{Deserialize, Serialize};
@@ -27,6 +29,8 @@ pub enum DiffsError {
     /// The profile is being synced.
     Busy,
     NoSuchNode,
+    /// The version of a conflict is not chosen.
+    Resolve(ResolveError),
 }
 
 /// A node as the UI shows it: with its checkbox and what below it is synced.
@@ -71,6 +75,16 @@ pub struct DiffReady {
 pub struct Toggled {
     pub nodes: Vec<NodeCheck>,
     pub totals: Totals,
+}
+
+/// A conflict with its version chosen - or back to the conflict: the node anew (its children too), the
+/// checkboxes and the counts of the folders above it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Resolved {
+    pub node: NodeView,
+    #[serde(flatten)]
+    pub above: Toggled,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -214,20 +228,31 @@ impl Diffs {
             return Err(DiffsError::NoSuchNode);
         }
         selection.toggle(tree, node);
+        Ok(toggled(tree, selection, node))
+    }
 
-        let mut nodes = Vec::new();
-        let mut current = Some(node);
-        while let Some(id) = current {
-            nodes.push(NodeCheck {
-                id,
-                check: selection.state(tree, id),
-                included: selection.included_changes(tree, id).unwrap_or_default(),
-            });
-            current = tree.parent(id);
-        }
-        Ok(Toggled {
-            nodes,
-            totals: totals(tree, selection),
+    /// Chooses the version of the conflict `node` of the ready diff `run` - `winner` the side kept,
+    /// `None` back to the conflict; `folder` - what [`DiffTree::folder_to_scan`] names, read before.
+    pub fn resolve(
+        &mut self,
+        profile: ProfileId,
+        run: RunId,
+        node: NodeId,
+        winner: Option<Side>,
+        folder: Option<ScannedFolder>,
+    ) -> Result<Resolved, DiffsError> {
+        let (tree, selection) = self.ready_parts(profile, run)?;
+        selection
+            .resolve(Arc::make_mut(tree), node, winner, folder, &TimeSizeComparer)
+            .map_err(DiffsError::Resolve)?;
+        let tree: &DiffTree = tree;
+        let view = tree
+            .node(node)
+            .map(|resolved| NodeView::of(tree, Some(selection), resolved))
+            .ok_or(DiffsError::NoSuchNode)?;
+        Ok(Resolved {
+            node: view,
+            above: toggled(tree, selection, node),
         })
     }
 
@@ -333,6 +358,16 @@ impl Diffs {
         profile: ProfileId,
         run: RunId,
     ) -> Result<(&DiffTree, &mut Selection), DiffsError> {
+        let (tree, selection) = self.ready_parts(profile, run)?;
+        Ok((tree, selection))
+    }
+
+    /// The tree too may change: a conflict's version chosen.
+    fn ready_parts(
+        &mut self,
+        profile: ProfileId,
+        run: RunId,
+    ) -> Result<(&mut Arc<DiffTree>, &mut Selection), DiffsError> {
         match self.slots.get_mut(&profile) {
             Some(Slot::Ready {
                 run: current,
@@ -349,6 +384,24 @@ impl Diffs {
         self.slots
             .get(&profile)
             .is_some_and(|slot| slot.run() == run)
+    }
+}
+
+/// The checkboxes and the counts of a node and the folders above it.
+fn toggled(tree: &DiffTree, selection: &Selection, node: NodeId) -> Toggled {
+    let mut nodes = Vec::new();
+    let mut current = Some(node);
+    while let Some(id) = current {
+        nodes.push(NodeCheck {
+            id,
+            check: selection.state(tree, id),
+            included: selection.included_changes(tree, id).unwrap_or_default(),
+        });
+        current = tree.parent(id);
+    }
+    Toggled {
+        nodes,
+        totals: totals(tree, selection),
     }
 }
 

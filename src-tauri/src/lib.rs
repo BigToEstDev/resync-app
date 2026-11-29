@@ -26,6 +26,7 @@ pub fn run() {
             commands::diff::diff_get,
             commands::diff::diff_children,
             commands::diff::diff_toggle,
+            commands::diff::diff_resolve,
             commands::diff::diff_cancel,
             commands::filter::settings_filter_get,
             commands::filter::settings_filter_add,

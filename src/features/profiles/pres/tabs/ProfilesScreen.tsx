@@ -59,6 +59,7 @@ export function ProfilesScreen({
               canCreate={processor.canCreate()}
               limitReached={state.profiles.length >= PROFILES_MAX}
               locked={state.locked}
+              empty={state.status === "ready" && state.profiles.length === 0}
               onClick={() => processor.openCreate()}
             />
           </>
@@ -161,15 +162,22 @@ function TabStrip({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * The button of a new profile. `empty` - the preset has no profile yet (the first run, a new preset): it is
+ * the only thing to do, so the button is in the primary color, with a halo pulsing behind it - not
+ * pulsing when the system asks for reduced motion.
+ */
 function NewProfileButton({
   canCreate,
   limitReached,
   locked,
+  empty,
   onClick,
 }: {
   canCreate: boolean;
   limitReached: boolean;
   locked: boolean;
+  empty: boolean;
   onClick: () => void;
 }) {
   const { t } = useTranslation("profiles");
@@ -179,7 +187,7 @@ function NewProfileButton({
       ? t("error_limit_reached", { max: PROFILES_MAX })
       : undefined;
 
-  return (
+  const button = (
     <ShellIconButton
       icon={Plus}
       label={t("new_profile")}
@@ -187,6 +195,18 @@ function NewProfileButton({
       tooltipSide="bottom"
       disabled={!canCreate}
       onClick={onClick}
+      {...(empty && { variant: "default", className: "relative" })}
     />
+  );
+  if (!empty) return button;
+
+  return (
+    <span className="relative inline-flex">
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-0 rounded-[min(var(--radius-md),12px)] bg-primary/40 motion-safe:animate-ping"
+      />
+      {button}
+    </span>
   );
 }

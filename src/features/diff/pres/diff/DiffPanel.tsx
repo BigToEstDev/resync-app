@@ -1,4 +1,6 @@
+import type { ItemInstance } from "@headless-tree/core";
 import { Info } from "lucide-react";
+import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -15,7 +17,10 @@ import type { DiffProcessor } from "./DiffProcessor";
 import type { DiffState } from "./DiffState";
 import { DiffTreeView } from "./DiffTreeView";
 import { failureText } from "./failureText";
+import { OneWayRow } from "./OneWayRow";
+import type { RowProps } from "./RowFrame";
 import { SyncDialogs } from "./SyncDialogs";
+import { TwoWayRow } from "./TwoWayRow";
 
 /** The skeleton rows while the folders are scanned. */
 const SKELETON_ROWS = 6;
@@ -36,7 +41,10 @@ export function DiffPanel({ state, processor }: { state: DiffState; processor: D
         <ChecksHint />
         <h2 className="-ml-1.5 text-sm text-muted-foreground">{t("shell:tree_title")}</h2>
         {(status.type === "ready" || status.type === "syncing") && status.root && (
-          <ChangeCountsView counts={state.included[status.root.id] ?? status.root.included} />
+          <ChangeCountsView
+            counts={state.included[status.root.id] ?? status.root.included}
+            direction={state.direction}
+          />
         )}
         <div className="ml-auto flex items-center gap-2">
           <Switch
@@ -110,7 +118,7 @@ function Body({ state, processor }: { state: DiffState; processor: DiffProcessor
   }
 }
 
-/** The tree of a shown diff; its checkboxes wait while it is synced. */
+/** The tree of a shown diff, its rows by the way it goes; its checkboxes and menus wait while it is synced. */
 function Tree({
   state,
   root,
@@ -127,6 +135,32 @@ function Tree({
   if (!hasChanges(root.changes) && (!state.showAll || !root.hasChildren)) {
     return <Message>{t("no_differences")}</Message>;
   }
+  const ready = state.status.type === "ready";
+  const editable =
+    ready && !state.toggling && state.resolving === null && state.addingToFilter === null;
+
+  const renderRow = (item: ItemInstance<DiffNode>, style: CSSProperties) => {
+    const id = Number(item.getId());
+    const props: RowProps = {
+      item,
+      style,
+      checkable: ready && state.resolving === null,
+      included: state.included[id] ?? item.getItemData().included,
+      editable,
+      adding: state.addingToFilter === id,
+      onAddToFilter: () => void processor.addToFilter(id),
+    };
+    return state.direction === "twoWay" ? (
+      <TwoWayRow
+        {...props}
+        resolving={state.resolving === id}
+        onResolve={(winner) => void processor.resolve(id, winner)}
+      />
+    ) : (
+      <OneWayRow {...props} />
+    );
+  };
+
   return (
     <DiffTreeView
       key={run}
@@ -134,11 +168,9 @@ function Tree({
       run={run}
       showAll={state.showAll}
       checks={state.checks}
-      included={state.included}
-      checkable={state.status.type === "ready"}
-      filterable={state.status.type === "ready" && !state.toggling && state.addingToFilter === null}
-      addingToFilter={state.addingToFilter}
+      reload={state.reload}
       processor={processor}
+      renderRow={renderRow}
     />
   );
 }

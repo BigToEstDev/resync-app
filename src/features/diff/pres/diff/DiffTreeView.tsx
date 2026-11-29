@@ -9,19 +9,22 @@ import {
 } from "@headless-tree/core";
 import { useTree } from "@headless-tree/react";
 import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { ScrollArea } from "@/components/ui/scroll-area";
 
-import {
-  ROOT_NODE_ID,
-  type ChangeCounts,
-  type CheckState,
-  type DiffNode,
-} from "../../domain/DiffNode";
-import { DiffRow } from "./DiffRow";
+import { NO_CHANGES, ROOT_NODE_ID, type CheckState, type DiffNode } from "../../domain/DiffNode";
 import type { DiffProcessor } from "./DiffProcessor";
+import type { DiffState } from "./DiffState";
 
 /** The height of a row, in pixels: the rows are not measured. */
 const ROW_HEIGHT_PX = 28;
@@ -36,30 +39,27 @@ const ROOT_ID = String(ROOT_NODE_ID);
  * same folders open, scrolled to the same place - once they are loaded again.
  *
  * The checkboxes mark what is excluded. They are the core's (`checks`): the tree only shows them and sends a click - its own
- * propagation would load every folder below a clicked one. `checkable` - they can be clicked now.
- * `filterable` - a node can be added to the filter now; `addingToFilter` - the one being added.
+ * propagation would load every folder below a clicked one. `reload` - the folders loaded anew: the open
+ * ones of them and the root.
+ *
+ * The frame only: a row is drawn by `renderRow` - each way of the diff has its own.
  */
 export function DiffTreeView({
   root,
   run,
   showAll,
   checks,
-  included,
-  checkable,
-  filterable,
-  addingToFilter,
+  reload,
   processor,
+  renderRow,
 }: {
   root: DiffNode;
   run: number;
   showAll: boolean;
   checks: Record<number, CheckState | null>;
-  /** What below each loaded node is synced, as the core counted it. */
-  included: Record<number, ChangeCounts>;
-  checkable: boolean;
-  filterable: boolean;
-  addingToFilter: number | null;
+  reload: DiffState["reload"];
   processor: DiffProcessor;
+  renderRow: (item: ItemInstance<DiffNode>, style: CSSProperties) => ReactNode;
 }) {
   const { t } = useTranslation(["diff", "shell"]);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -110,6 +110,17 @@ export function DiffTreeView({
     }
   }, [showAll, tree]);
 
+  // The version of a conflict chosen: the folder it is in and, open, the node itself get their children anew
+  const reloaded = useRef(reload?.seq ?? 0);
+  useEffect(() => {
+    if (!reload || reloaded.current === reload.seq) return;
+    reloaded.current = reload.seq;
+    const open = new Set([ROOT_ID, ...tree.getState().expandedItems]);
+    for (const id of reload.folders.map(String).filter((id) => open.has(id))) {
+      void tree.getItemInstance(id).invalidateChildrenIds(true);
+    }
+  }, [reload, tree]);
+
   const items = tree.getItems();
   // eslint-disable-next-line react-hooks/incompatible-library -- the virtualizer is read in render only
   const virtualizer = useVirtualizer({
@@ -154,23 +165,16 @@ export function DiffTreeView({
             const item: ItemInstance<DiffNode> | undefined = items[row.index];
             if (!item) return null;
             return (
-              <DiffRow
-                key={item.getId()}
-                item={item}
-                checkable={checkable}
-                filterable={filterable}
-                adding={addingToFilter === Number(item.getId())}
-                onAddToFilter={() => void processor.addToFilter(Number(item.getId()))}
-                included={included[Number(item.getId())] ?? item.getItemData().included}
-                style={{
+              <Fragment key={item.getId()}>
+                {renderRow(item, {
                   position: "absolute",
                   top: 0,
                   left: 0,
                   width: "100%",
                   height: ROW_HEIGHT_PX,
                   transform: `translateY(${row.start}px)`,
-                }}
-              />
+                })}
+              </Fragment>
             );
           })}
         </div>
@@ -217,9 +221,10 @@ function loadingNode(name: string): DiffNode {
     action: { type: "unchanged" },
     source: null,
     destination: null,
-    changes: { add: 0, delete: 0, update: 0, skip: 0 },
-    included: { add: 0, delete: 0, update: 0, skip: 0 },
+    changes: NO_CHANGES,
+    included: NO_CHANGES,
     hasChildren: false,
     check: null,
+    conflict: null,
   };
 }

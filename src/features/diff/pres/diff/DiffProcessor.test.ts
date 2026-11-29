@@ -6,7 +6,16 @@ import type { ErrorLog } from "@/core/log/ErrorLog";
 
 import { MemoryDiffViewStore } from "../../data/MemoryDiffViewStore";
 import { DiffFailure } from "../../domain/DiffFailure";
-import type { CheckState, DiffNode, DiffReady, Toggled } from "../../domain/DiffNode";
+import {
+  NO_CHANGES,
+  type CheckState,
+  type DiffDirection,
+  type DiffNode,
+  type DiffReady,
+  type Resolved,
+  type Side,
+  type Toggled,
+} from "../../domain/DiffNode";
 import type { DiffRepository } from "../../domain/DiffRepository";
 import type { DiffViewStore } from "../../domain/DiffViewStore";
 import type { SyncProgress, SyncReport } from "../../domain/SyncReport";
@@ -23,16 +32,19 @@ function node(id: number, name: string, check: CheckState | null = "included"): 
     action: { type: "unchanged" },
     source: null,
     destination: null,
-    changes: { add: 1, delete: 0, update: 0, skip: 0 },
-    included: { add: 1, delete: 0, update: 0, skip: 0 },
+    changes: counts(1),
+    included: counts(1),
     hasChildren: true,
     check,
+    conflict: null,
   };
 }
 
 const TOTALS = { items: 3, bytes: 30 };
 
-const counts = (add: number, del = 0) => ({ add, delete: del, update: 0, skip: 0 });
+function counts(add: number, del = 0) {
+  return { ...NO_CHANGES, add, delete: del, toDestination: add + del };
+}
 const NONE = counts(0);
 
 /** A build waits for `finish` / `fail`; the progress is sent by `progress`. Keeps the finished diff. */
@@ -47,6 +59,11 @@ class FakeRepository implements DiffRepository {
   toggled: Toggled = { nodes: [], totals: TOTALS };
   added: { run: number; nodeId: number }[] = [];
   addFailure: unknown = null;
+  resolves: { run: number; nodeId: number; winner: Side | null }[] = [];
+  resolved: Resolved = { node: node(2, "both.txt"), nodes: [], totals: TOTALS };
+  resolveFailure: unknown = null;
+  /** Set - a choice waits for it. */
+  resolveGate: Promise<void> | null = null;
   private nextRun = 1;
   private onProgress: (scanned: number) => void = () => {};
   private settle: { resolve: (ready: DiffReady) => void; reject: (e: unknown) => void } | null =
@@ -72,6 +89,13 @@ class FakeRepository implements DiffRepository {
     return this.toggled;
   };
 
+  resolve = async (_id: string, run: number, nodeId: number, winner: Side | null) => {
+    this.resolves.push({ run, nodeId, winner });
+    if (this.resolveGate) await this.resolveGate;
+    if (this.resolveFailure) throw this.resolveFailure;
+    return this.resolved;
+  };
+
   addToFilter = async (_id: string, run: number, nodeId: number) => {
     this.added.push({ run, nodeId });
     if (this.addFailure) throw this.addFailure;
@@ -87,8 +111,8 @@ class FakeRepository implements DiffRepository {
     this.onProgress(scanned);
   }
 
-  finish(root = node(0, ""), totals = TOTALS) {
-    this.kept = { root, totals, run: this.nextRun++ };
+  finish(root = node(0, ""), totals = TOTALS, direction: DiffDirection = "oneWay") {
+    this.kept = { root, totals, run: this.nextRun++, direction };
     this.settle?.resolve(this.kept);
   }
 
@@ -167,9 +191,13 @@ function settled() {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-async function built(processor: DiffProcessor, repository: FakeRepository) {
+async function built(
+  processor: DiffProcessor,
+  repository: FakeRepository,
+  direction: DiffDirection = "oneWay",
+) {
   const building = processor.build();
-  repository.finish();
+  repository.finish(node(0, ""), TOTALS, direction);
   await building;
 }
 
@@ -691,6 +719,97 @@ describe("DiffProcessor", () => {
       await processor.addToFilter(5);
 
       expect(processor.container.state.status).toMatchObject({ type: "ready", run: 1 });
+    });
+  });
+
+  describe("the version of a conflict", () => {
+    /** A two-way diff with `docs` (1) and in it `both.txt` (2) loaded. */
+    async function twoWay() {
+      const setup = await started();
+      const { processor, repository } = setup;
+      await built(processor, repository, "twoWay");
+      repository.tree.set(0, [node(1, "docs")]);
+      repository.tree.set(1, [node(2, "both.txt")]);
+      await processor.children(0);
+      await processor.children(1);
+      return setup;
+    }
+
+    it("shows the way the diff goes", async () => {
+      const { processor } = await twoWay();
+      expect(processor.container.state.direction).toBe("twoWay");
+    });
+
+    it("is chosen by the core, the folder of the node and the node load anew", async () => {
+      const { processor, repository } = await twoWay();
+      repository.resolved = {
+        node: node(2, "both.txt"),
+        nodes: [
+          { id: 2, check: "included", included: NONE },
+          { id: 1, check: "included", included: counts(1) },
+          { id: 0, check: "included", included: counts(2) },
+        ],
+        totals: { items: 5, bytes: 50 },
+      };
+
+      await processor.resolve(2, "source");
+
+      expect(repository.resolves).toEqual([{ run: 1, nodeId: 2, winner: "source" }]);
+      const state = processor.container.state;
+      expect(state.reload).toEqual({ seq: 1, folders: [1, 2] });
+      expect(state.status).toMatchObject({ type: "ready", totals: { items: 5, bytes: 50 } });
+      expect(state.included).toMatchObject({ 0: counts(2), 1: counts(1) });
+      expect(state.resolving).toBeNull();
+
+      await processor.resolve(2, null);
+      expect(repository.resolves[1]).toEqual({ run: 1, nodeId: 2, winner: null });
+      expect(processor.container.state.reload?.seq).toBe(2);
+    });
+
+    it("waits: no sync, toggle, filter or other choice meanwhile", async () => {
+      const { processor, repository } = await twoWay();
+      let open = () => {};
+      repository.resolveGate = new Promise((resolve) => {
+        open = resolve;
+      });
+
+      const resolving = processor.resolve(2, "destination");
+      expect(processor.container.state.resolving).toBe(2);
+      expect(processor.canSync()).toBe(false);
+      expect(processor.isFree()).toBe(false);
+      await processor.toggle(1);
+      await processor.resolve(2, "source");
+      await processor.addToFilter(1);
+      expect(repository.toggles).toEqual([]);
+      expect(repository.resolves).toHaveLength(1);
+      expect(repository.added).toEqual([]);
+
+      open();
+      await resolving;
+      expect(processor.container.state.resolving).toBeNull();
+      expect(processor.canSync()).toBe(true);
+    });
+
+    it("shows the core's diff again when the shown one is another build", async () => {
+      const { processor, repository, log } = await twoWay();
+      repository.resolveFailure = new DiffFailure("diffStale");
+
+      await processor.resolve(2, "source");
+
+      expect(processor.container.state.status).toMatchObject({ type: "ready", run: 1 });
+      expect(processor.container.state.resolving).toBeNull();
+      expect(log.logged).toEqual([]);
+    });
+
+    it("logs any other failure, the tree stays", async () => {
+      const { processor, repository, log } = await twoWay();
+      repository.resolveFailure = new Error("bridge");
+
+      await processor.resolve(2, "source");
+
+      expect(log.logged).toEqual(["diff.resolve"]);
+      expect(processor.container.state.status).toMatchObject({ type: "ready" });
+      expect(processor.container.state.reload).toBeNull();
     });
   });
 });

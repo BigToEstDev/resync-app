@@ -8,7 +8,7 @@ import {
   ListFilterPlus,
   LoaderCircle,
 } from "lucide-react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Checkbox } from "@/components/ui/checkbox";
@@ -21,12 +21,35 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
-import type { ChangeCounts, CheckState, DiffAction, DiffNode } from "../../domain/DiffNode";
-import { actionLook } from "./actionLook";
+import type {
+  ChangeCounts,
+  CheckState,
+  DiffAction,
+  DiffDirection,
+  DiffNode,
+} from "../../domain/DiffNode";
+import type { ActionLook } from "./actionLook";
 import { ChangeCountsView } from "./ChangeCountsView";
 
+/** What every row of the tree gets, whichever way the diff goes. */
+export interface RowProps {
+  item: ItemInstance<DiffNode>;
+  style: CSSProperties;
+  /** The checkbox can be clicked now. */
+  checkable: boolean;
+  /** What below the node is synced. */
+  included: ChangeCounts;
+  /** A menu of the node can be chosen now: nothing else is on its way. */
+  editable: boolean;
+  /** The node is being added to the filter. */
+  adding: boolean;
+  onAddToFilter: () => void;
+}
+
+export type Translate = ReturnType<typeof useTranslation<"diff">>["t"];
+
 /** The checkbox of the tree as the core names it; `null` - none. */
-function checkOf(node: DiffNode, checked: CheckedState): CheckState | null {
+export function checkOf(node: DiffNode, checked: CheckedState): CheckState | null {
   if (node.check === null) return null;
   if (checked === CheckedState.Checked) return "excluded";
   return checked === CheckedState.Indeterminate ? "partial" : "included";
@@ -36,41 +59,39 @@ function checkOf(node: DiffNode, checked: CheckedState): CheckState | null {
 const INDENT_PX = 16;
 
 /**
- * One row of the tree: the status column - the checkbox «exclude» and the action, the name with its level, the
- * counts of a folder. The whole row is tinted by the action while it is synced; a skipped, unchanged,
- * excluded or partly excluded node is not. An excluded one looks left out - as one in a filter: no action,
- * no counts, grey; a folder shows the counts of what is included in it (`included`), a partly excluded one
- * to delete - no action: it stays. `checkable` - the checkbox can be clicked now.
- *
- * A right click - the menu «add to filter»: none for a node already in a filter or still loading; not
- * active for a link or an unreadable one, or unless `filterable` - a node can be added now. `adding` -
- * this one is being added.
+ * The frame of a row: the status column - the checkbox «exclude» and the action (`look`, `label` in the
+ * tooltip, `marked` - a dot over it), the name with its level, the counts of a folder. The whole row is
+ * tinted by the action while it is synced; an excluded one is not. A right click - `menu`, none when
+ * `null`. `busy` - something of the node is on its way.
  */
-export function DiffRow({
+export function RowFrame({
   item,
   style,
   checkable,
   included,
-  filterable,
-  adding,
-  onAddToFilter,
+  direction,
+  look,
+  label,
+  marked = false,
+  busy,
+  menu,
 }: {
   item: ItemInstance<DiffNode>;
   style: CSSProperties;
   checkable: boolean;
   included: ChangeCounts;
-  filterable: boolean;
-  adding: boolean;
-  onAddToFilter: () => void;
+  direction: DiffDirection;
+  look: ActionLook;
+  label: string;
+  marked?: boolean;
+  busy: boolean;
+  menu: ReactNode | null;
 }) {
   const node = item.getItemData();
   const checked = item.getCheckedState();
-  const check = checkOf(node, checked);
-  const look = actionLook(node.action, check);
   const folder = node.kind === "folder";
   // A clear checkbox - the node is synced
   const tinted = look.row && checked === CheckedState.Unchecked;
-  const menu = filterMenu(node, filterable);
 
   const row = (
     <div
@@ -83,7 +104,7 @@ export function DiffRow({
       )}
     >
       <CheckCell item={item} checked={checked} disabled={!checkable} />
-      <StatusCell action={node.action} check={check} />
+      <StatusCell look={look} label={label} marked={marked} />
       <span
         className="flex min-w-0 flex-1 items-center gap-1.5"
         style={{ paddingLeft: item.getItemMeta().level * INDENT_PX }}
@@ -97,42 +118,77 @@ export function DiffRow({
         />
         <KindIcon node={node} expanded={item.isExpanded()} />
         <span className={cn("truncate", look.name)}>{node.name}</span>
-        {(item.isLoading() || adding) && (
+        {(item.isLoading() || busy) && (
           <LoaderCircle className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
         )}
       </span>
-      {folder && check !== "excluded" && <ChangeCountsView counts={included} />}
+      {folder && checkOf(node, checked) !== "excluded" && (
+        <ChangeCountsView counts={included} direction={direction} />
+      )}
     </div>
   );
-  if (menu === "none") return row;
+  if (menu === null) return row;
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{row}</ContextMenuTrigger>
-      <FilterMenu disabled={menu === "disabled"} onAdd={onAddToFilter} />
+      <ContextMenuContent>{menu}</ContextMenuContent>
     </ContextMenu>
   );
 }
 
-/** Whether the menu of the node is there and its item active. */
-function filterMenu(node: DiffNode, filterable: boolean): "none" | "disabled" | "active" {
+/**
+ * Whether the node has the item «add to filter» and it is active: none for a node already in a filter or
+ * still loading; not active for a link or an unreadable one, or unless `editable`.
+ */
+export function filterMenu(node: DiffNode, editable: boolean): "none" | "disabled" | "active" {
   const { action } = node;
   // A loading row has no node yet
   if (node.id < 0 || (action.type === "skip" && action.reason === "filtered")) return "none";
-  if (node.kind === "link" || action.type === "skip" || !filterable) return "disabled";
+  if (node.kind === "link" || action.type === "skip" || !editable) return "disabled";
   return "active";
 }
 
-function FilterMenu({ disabled, onAdd }: { disabled: boolean; onAdd: () => void }) {
+export function FilterMenuItem({ disabled, onAdd }: { disabled: boolean; onAdd: () => void }) {
   const { t } = useTranslation("diff");
 
   return (
-    <ContextMenuContent>
-      <ContextMenuItem disabled={disabled} onSelect={onAdd}>
-        <ListFilterPlus />
-        {t("add_to_filter")}
-      </ContextMenuItem>
-    </ContextMenuContent>
+    <ContextMenuItem disabled={disabled} onSelect={onAdd}>
+      <ListFilterPlus />
+      {t("add_to_filter")}
+    </ContextMenuItem>
   );
+}
+
+/**
+ * The tooltip of a node whatever the way: left out, a folder kept, unchanged, skipped; `null` - the one of
+ * its action, by the way of the tree.
+ */
+export function commonLabel(
+  t: Translate,
+  action: DiffAction,
+  check: CheckState | null,
+): string | null {
+  if (check === "excluded") return t("status_excluded");
+  if (check === "partial" && action.type === "delete") return t("status_delete_partial");
+  switch (action.type) {
+    case "unchanged":
+      return t("status_unchanged");
+    case "skip":
+      return skipLabel(t, action);
+    default:
+      return null;
+  }
+}
+
+function skipLabel(t: Translate, action: Extract<DiffAction, { type: "skip" }>): string {
+  switch (action.reason) {
+    case "link":
+      return t("skip_link");
+    case "unreadable":
+      return t("skip_unreadable", { message: action.message });
+    case "filtered":
+      return t("skip_filtered");
+  }
 }
 
 /** Whether the node is synced: none for a node with nothing to sync. The row does not get the click. */
@@ -169,48 +225,22 @@ function CheckCell({
 }
 
 /** The column of the state: the icon of the action, what it means in the tooltip. */
-function StatusCell({ action, check }: { action: DiffAction; check: CheckState | null }) {
-  const { t } = useTranslation("diff");
-  const { icon: Icon, text } = actionLook(action, check);
-  const label =
-    check === "excluded"
-      ? t("status_excluded")
-      : check === "partial" && action.type === "delete"
-        ? t("status_delete_partial")
-        : statusLabel(t, action);
+function StatusCell({ look, label, marked }: { look: ActionLook; label: string; marked: boolean }) {
+  const { icon: Icon, text } = look;
 
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="flex w-6 shrink-0 justify-center" aria-label={label}>
+        <span className="relative flex w-6 shrink-0 justify-center" aria-label={label}>
           {Icon && <Icon className={cn("size-3.5", text)} />}
+          {marked && (
+            <span className="absolute top-0 right-0.5 size-1.5 rounded-full bg-diff-conflict" />
+          )}
         </span>
       </TooltipTrigger>
       <TooltipContent side="right">{label}</TooltipContent>
     </Tooltip>
   );
-}
-
-function statusLabel(t: ReturnType<typeof useTranslation<"diff">>["t"], action: DiffAction) {
-  switch (action.type) {
-    case "add":
-      return t("status_add");
-    case "delete":
-      return t("status_delete");
-    case "update":
-      return t("status_update");
-    case "unchanged":
-      return t("status_unchanged");
-    case "skip":
-      switch (action.reason) {
-        case "link":
-          return t("skip_link");
-        case "unreadable":
-          return t("skip_unreadable", { message: action.message });
-        case "filtered":
-          return t("skip_filtered");
-      }
-  }
 }
 
 function KindIcon({ node, expanded }: { node: DiffNode; expanded: boolean }) {

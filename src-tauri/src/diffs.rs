@@ -8,7 +8,7 @@ use resync_core::cancel::CancelToken;
 use resync_core::diff::{
     ChangeCounts, DiffNode, DiffTree, NodeId, ResolveError, ScannedFolder, Side, TimeSizeComparer,
 };
-use resync_core::profile::ProfileId;
+use resync_core::profile::{ProfileId, SyncDirection};
 use resync_core::sync::{CheckState, Selection, Totals, totals};
 use serde::{Deserialize, Serialize};
 
@@ -66,6 +66,8 @@ pub struct DiffReady {
     pub root: NodeView,
     pub totals: Totals,
     pub run: RunId,
+    /// The way it was built: the tree shows its actions so.
+    pub direction: SyncDirection,
 }
 
 /// The checkboxes changed by a toggle: of the node and the folders above it; what is inside the node
@@ -410,6 +412,7 @@ fn ready_view(run: RunId, tree: &DiffTree, selection: &Selection) -> DiffReady {
         root: NodeView::of(tree, Some(selection), tree.root()),
         totals: totals(tree, selection),
         run,
+        direction: tree.direction(),
     }
 }
 

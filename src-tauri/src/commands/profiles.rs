@@ -92,7 +92,25 @@ pub async fn profile_delete(state: State<'_, AppState>, id: String) -> Result<()
     let presets = state.presets.clone();
     blocking(move || Ok(lock(&presets).profiles().delete(id)?)).await?;
     lock(&state.diffs).discard(id);
+    forget_baselines(&state, vec![id]).await;
     Ok(())
+}
+
+/// The baselines of deleted profiles. One left behind is only a file: no profile has its id any more.
+pub async fn forget_baselines(state: &AppState, ids: Vec<ProfileId>) {
+    let baselines = state.baselines.clone();
+    let removed = blocking(move || {
+        for id in ids {
+            if let Err(e) = baselines.remove(id) {
+                log::warn!("the baseline of {id} is not removed: {e}");
+            }
+        }
+        Ok(())
+    })
+    .await;
+    if let Err(e) = removed {
+        log::warn!("the baselines are not removed: {e:?}");
+    }
 }
 
 /// A new name: the same failures as at `profile_create` but the limit; `syncBusy` while the profile is
@@ -119,7 +137,8 @@ pub async fn profile_get(state: State<'_, AppState>, id: String) -> Result<Profi
 /// Replaces the folders, the direction and how the sync goes - not the filter; `samePath` / `nestedPath` /
 /// `versionsSamePath` / `versionsNestedPath` when they may not be synced,
 /// `sourceFiltered` / `destinationFiltered` when a folder is in the global filter,
-/// `syncBusy` while the profile is synced.
+/// `syncBusy` while the profile is synced. Another direction or other folders forget the baseline of the
+/// last two-way sync first - kept, it would delete what was never synced; not forgotten - not saved.
 #[tauri::command]
 pub async fn profile_update_sync(
     state: State<'_, AppState>,
@@ -131,13 +150,21 @@ pub async fn profile_update_sync(
     let global = global_filter(&state).await?;
     check_pair(&sync, &global.folders)?;
     let presets = state.presets.clone();
+    let baselines = state.baselines.clone();
     blocking(move || {
         let presets = lock(&presets);
+        let current = presets.profiles().get(id)?.sync;
         // The filter is changed only folder by folder (`profile_filter_add` / `profile_filter_remove`)
-        let filter = presets.profiles().get(id)?.sync.filter;
-        Ok(presets
-            .profiles()
-            .update_sync(id, SyncPair { filter, ..sync })?)
+        let next = SyncPair {
+            filter: current.filter.clone(),
+            ..sync
+        };
+        if !current.keeps_baseline(&next) {
+            baselines
+                .remove(id)
+                .map_err(|e| CommandError::unexpected("baseline", e))?;
+        }
+        Ok(presets.profiles().update_sync(id, next)?)
     })
     .await
 }

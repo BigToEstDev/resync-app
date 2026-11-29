@@ -40,7 +40,9 @@ pub async fn diff_build(
 
     let (run, cancel) = lock(&state.diffs).start(id)?;
     let diffs = state.diffs.clone();
+    let baselines = state.baselines.clone();
     blocking(move || {
+        let baseline = baselines.for_pair(id, &pair);
         let scanned = AtomicU64::new(0);
         let report = || {
             let progress = DiffProgress {
@@ -52,7 +54,14 @@ pub async fn diff_build(
             }
         };
         let result = while_reporting(report, || {
-            build(&pair, &global, &TimeSizeComparer, &cancel, &scanned)
+            build(
+                &pair,
+                &global,
+                baseline.as_ref(),
+                &TimeSizeComparer,
+                &cancel,
+                &scanned,
+            )
         });
 
         let mut diffs = lock(&diffs);

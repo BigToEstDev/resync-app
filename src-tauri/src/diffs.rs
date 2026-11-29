@@ -383,6 +383,7 @@ mod tests {
         build(
             &pair,
             &resync_core::filter::FilterRules::default(),
+            None,
             &TimeSizeComparer,
             &CancelToken::new(),
             &AtomicU64::new(0),

@@ -6,7 +6,7 @@ use serde::de::Deserializer;
 use serde::ser::{SerializeMap, Serializer};
 use serde::{Deserialize, Serialize};
 
-use crate::diff::{Action, DiffTree, FileMeta, NodeId, NodeKind, Roots, Side};
+use crate::diff::{Action, DiffNode, DiffTree, FileMeta, NodeId, NodeKind, Roots, Side};
 use crate::fs_name::{name_key, path_key};
 
 /// What both folders of a pair held alike after the last sync, from the root of the pair.
@@ -36,29 +36,78 @@ impl Baseline {
 
     /// What a diff shows alike on both sides: its unchanged files and folders.
     pub fn of_tree(tree: &DiffTree) -> Self {
-        Self::new(tree.roots(), unchanged_in(tree, NodeId::ROOT))
+        Self::after(tree, None, |_| false)
+    }
+
+    /// The baseline after a sync of `tree` - all of it or a part; `done` - whether the sync did a node's
+    /// own action. What it did is alike on both sides now, what is unchanged - as the diff saw it. The
+    /// rest - left out, failed, in conflict, skipped, of the filter - as `old` had it: the next diff finds
+    /// the same change again. An `old` of other folders is not used.
+    pub fn after(tree: &DiffTree, old: Option<&Baseline>, done: impl Fn(NodeId) -> bool) -> Self {
+        let old = old
+            .filter(|old| old.is_of(tree.roots()))
+            .map(|old| &old.root);
+        let after = After { tree, done: &done };
+        Self::new(tree.roots(), after.dir(NodeId::ROOT, old))
     }
 }
 
-fn unchanged_in(tree: &DiffTree, folder: NodeId) -> BaseDir {
-    let nodes = tree.nodes();
-    let mut dir = BaseDir::default();
-    for &id in &nodes[folder.index()].children {
-        let node = &nodes[id.index()];
-        if node.action != Action::Unchanged {
-            continue;
+/// Walks a synced tree along the old baseline.
+struct After<'a> {
+    tree: &'a DiffTree,
+    done: &'a dyn Fn(NodeId) -> bool,
+}
+
+impl After<'_> {
+    fn dir(&self, folder: NodeId, old: Option<&BaseDir>) -> BaseDir {
+        let nodes = self.tree.nodes();
+        let mut dir = BaseDir::default();
+        for &id in &nodes[folder.index()].children {
+            let node = &nodes[id.index()];
+            let was = old.and_then(|old| old.get(&node.os_name));
+            if let Some(entry) = self.entry(node, was) {
+                dir.insert(&node.os_name, entry);
+            }
         }
-        let entry = match (node.kind, node.source, node.destination) {
-            (NodeKind::File, Some(source), Some(destination)) => BaseEntry::File(BaseFile {
-                source,
-                destination,
-            }),
-            (NodeKind::Folder, _, _) => BaseEntry::Folder(unchanged_in(tree, id)),
-            _ => continue,
-        };
-        dir.insert(&node.os_name, entry);
+        dir
     }
-    dir
+
+    fn entry(&self, node: &DiffNode, was: Option<&BaseEntry>) -> Option<BaseEntry> {
+        let was_dir = match was {
+            Some(BaseEntry::Folder(dir)) => Some(dir),
+            Some(BaseEntry::File(_)) | None => None,
+        };
+        let done = (self.done)(node.id);
+        match (&node.action, node.kind) {
+            (_, NodeKind::Link) => was.cloned(),
+            (Action::Unchanged, NodeKind::File) => Some(BaseEntry::File(BaseFile {
+                source: node.source?,
+                destination: node.destination?,
+            })),
+            // Copied from the other side: alike as it is there
+            (Action::Add { side } | Action::Update { side }, NodeKind::File) if done => {
+                let meta = node.meta(side.other())?;
+                Some(BaseEntry::File(BaseFile {
+                    source: meta,
+                    destination: meta,
+                }))
+            }
+            (Action::Unchanged, NodeKind::Folder) => {
+                Some(BaseEntry::Folder(self.dir(node.id, was_dir)))
+            }
+            (Action::Add { .. } | Action::Update { .. }, NodeKind::Folder) if done => {
+                Some(BaseEntry::Folder(self.dir(node.id, was_dir)))
+            }
+            (Action::Delete { .. }, _) if done => None,
+            // Not looked into, or not chosen: all of it as it was
+            (Action::Skip(_) | Action::Conflict { .. }, _) => was.cloned(),
+            // Not done itself - a part inside may be
+            (_, NodeKind::Folder) if was_dir.is_some() => {
+                Some(BaseEntry::Folder(self.dir(node.id, was_dir)))
+            }
+            _ => was.cloned(),
+        }
+    }
 }
 
 /// A file or a folder as both sides had it.

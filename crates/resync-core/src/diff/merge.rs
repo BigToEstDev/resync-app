@@ -11,6 +11,7 @@ use super::{
     SkipReason,
 };
 use crate::baseline::{BaseDir, BaseEntry};
+use crate::profile::SyncDirection;
 
 /// Which way the files go - and, two ways, the baseline of the last sync: `None` - the first one.
 #[derive(Debug, Clone, Copy)]
@@ -27,10 +28,11 @@ pub(super) fn merge(
     roots: Roots,
     way: Way<'_>,
 ) -> DiffTree {
-    let (two_way, base) = match way {
-        Way::One => (false, None),
-        Way::Two(base) => (true, base),
+    let (direction, base) = match way {
+        Way::One => (SyncDirection::OneWay, None),
+        Way::Two(base) => (SyncDirection::TwoWay, base),
     };
+    let two_way = direction == SyncDirection::TwoWay;
     let mut merger = Merger {
         comparer,
         two_way,
@@ -39,7 +41,7 @@ pub(super) fn merge(
     let root = merger.push(None, OsString::new(), &Shape::folder(Action::Unchanged));
     let changes = merger.merge_children(root, Some(source), destination, base);
     merger.nodes[root.index()].changes = changes;
-    DiffTree::new(merger.nodes, roots)
+    DiffTree::new(merger.nodes, roots, direction)
 }
 
 /// An entry of a side that is synced: not a link, not of the filter, read.

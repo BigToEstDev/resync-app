@@ -3,6 +3,7 @@ use std::path::{Component, Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::ProfileError;
+use crate::diff::Roots;
 use crate::filter::{FilterRules, check_mask};
 use crate::fs_name::{Relation, path_key, relation};
 use crate::sync::DeletionMode;
@@ -51,6 +52,26 @@ impl Default for SyncPair {
 }
 
 impl SyncPair {
+    /// The two folders; `None` - one is not chosen.
+    pub fn roots(&self) -> Option<Roots> {
+        Some(Roots {
+            source: self.source.clone()?,
+            destination: self.destination.clone()?,
+        })
+    }
+
+    /// Whether the baseline of the last two-way sync still tells what changed after the pair becomes
+    /// `next`: the same direction, the same folders. One way the destination changes without it, other
+    /// folders are other files - it would delete what was never synced.
+    pub fn keeps_baseline(&self, next: &SyncPair) -> bool {
+        let same = |a: &Option<PathBuf>, b: &Option<PathBuf>| {
+            a.as_deref().map(path_key) == b.as_deref().map(path_key)
+        };
+        self.direction == next.direction
+            && same(&self.source, &next.source)
+            && same(&self.destination, &next.destination)
+    }
+
     /// The versions folder when the deleted files go there; `None` with another mode.
     pub fn versions_in_use(&self) -> Option<&Path> {
         match self.deletion {
@@ -268,6 +289,56 @@ mod tests {
                 "{mask}"
             );
         }
+    }
+
+    #[test]
+    fn the_baseline_is_kept_only_with_the_same_direction_and_folders() {
+        let two_way = SyncPair {
+            direction: SyncDirection::TwoWay,
+            ..pair("/data/docs", "/backup/docs")
+        };
+        let kept = SyncPair {
+            show_diff: false,
+            deletion: DeletionMode::Permanent,
+            filter: FilterRules {
+                masks: vec!["*.tmp".into()],
+                ..FilterRules::default()
+            },
+            ..pair("/data/./docs/", "/backup/docs")
+        };
+        let kept = SyncPair {
+            direction: SyncDirection::TwoWay,
+            ..kept
+        };
+        assert!(two_way.keeps_baseline(&kept));
+
+        let one_way = SyncPair {
+            direction: SyncDirection::OneWay,
+            ..two_way.clone()
+        };
+        let moved = SyncPair {
+            destination: Some("/backup/other".into()),
+            ..two_way.clone()
+        };
+        let unchosen = SyncPair {
+            source: None,
+            ..two_way.clone()
+        };
+        for next in [one_way, moved, unchosen] {
+            assert!(!two_way.keeps_baseline(&next), "{next:?}");
+        }
+    }
+
+    #[test]
+    fn the_roots_are_both_folders_chosen() {
+        let roots = pair("/data/docs", "/backup/docs").roots().unwrap();
+        assert_eq!(roots.source, PathBuf::from("/data/docs"));
+        assert_eq!(roots.destination, PathBuf::from("/backup/docs"));
+        let half = SyncPair {
+            destination: None,
+            ..pair("/data/docs", "/backup/docs")
+        };
+        assert_eq!(half.roots(), None);
     }
 
     #[test]

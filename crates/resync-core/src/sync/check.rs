@@ -5,7 +5,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-use super::order::{Plan, replaces_kind};
+use super::order::{Plan, TARGET, replaces_kind};
 use crate::cancel::CancelToken;
 use crate::diff::{Action, DiffNode, DiffTree, FileMeta, NodeId, NodeKind};
 
@@ -66,7 +66,7 @@ pub(crate) fn outdated(tree: &DiffTree, plan: &Plan, cancel: &CancelToken) -> Op
 
 fn source(node: &DiffNode) -> Option<Expect> {
     match node.action {
-        Action::Add | Action::Update => Some(match node.kind {
+        Action::Add { side: TARGET } | Action::Update { side: TARGET } => Some(match node.kind {
             NodeKind::Folder => Expect::Folder,
             _ => Expect::File(node.source?),
         }),
@@ -76,16 +76,18 @@ fn source(node: &DiffNode) -> Option<Expect> {
 
 fn destination(node: &DiffNode, stage: Stage) -> Option<Expect> {
     match node.action {
-        Action::Add => Some(Expect::Absent),
-        Action::Update if stage == Stage::AfterRemovals && replaces_kind(node) => {
+        Action::Add { side: TARGET } => Some(Expect::Absent),
+        Action::Update { side: TARGET } if stage == Stage::AfterRemovals && replaces_kind(node) => {
             Some(Expect::Absent)
         }
         // A file in place of a folder: the destination is the folder
-        Action::Update if node.kind == NodeKind::File && node.destination.is_none() => {
+        Action::Update { side: TARGET }
+            if node.kind == NodeKind::File && node.destination.is_none() =>
+        {
             Some(Expect::Folder)
         }
-        Action::Update => node.destination.map(Expect::File),
-        Action::Delete => Some(match node.kind {
+        Action::Update { side: TARGET } => node.destination.map(Expect::File),
+        Action::Delete { side: TARGET } => Some(match node.kind {
             NodeKind::Folder => Expect::Folder,
             _ => Expect::File(node.destination?),
         }),

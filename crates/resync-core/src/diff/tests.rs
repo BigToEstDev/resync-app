@@ -13,14 +13,14 @@ use crate::filter::FilterRules;
 use crate::profile::{NotReady, SyncDirection, SyncPair};
 
 /// A source and a destination in one temporary folder.
-struct Fixture {
+pub(super) struct Fixture {
     _dir: TempDir,
-    source: PathBuf,
-    destination: PathBuf,
+    pub(super) source: PathBuf,
+    pub(super) destination: PathBuf,
 }
 
 impl Fixture {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let source = dir.path().join("source");
         let destination = dir.path().join("destination");
@@ -33,7 +33,7 @@ impl Fixture {
         }
     }
 
-    fn pair(&self) -> SyncPair {
+    pub(super) fn pair(&self) -> SyncPair {
         SyncPair {
             source: Some(self.source.clone()),
             destination: Some(self.destination.clone()),
@@ -51,6 +51,7 @@ impl Fixture {
         build(
             pair,
             global,
+            None,
             &TimeSizeComparer,
             &CancelToken::new(),
             &AtomicU64::new(0),
@@ -58,10 +59,21 @@ impl Fixture {
     }
 }
 
+/// One way every action is done on the destination.
+const ADD: Action = Action::Add {
+    side: Side::Destination,
+};
+const DELETE: Action = Action::Delete {
+    side: Side::Destination,
+};
+const UPDATE: Action = Action::Update {
+    side: Side::Destination,
+};
+
 const BASE_SECS: u64 = 1_700_000_000;
 
 /// Writes a file with `content`, modified `secs` after a fixed moment.
-fn write(root: &Path, relative: &str, content: &str, secs: u64) {
+pub(super) fn write(root: &Path, relative: &str, content: &str, secs: u64) {
     let path = root.join(relative);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(&path, content).unwrap();
@@ -75,7 +87,7 @@ fn write(root: &Path, relative: &str, content: &str, secs: u64) {
 }
 
 /// The node at `path` (names joined by `/`), with the unchanged ones.
-fn find<'a>(tree: &'a DiffTree, path: &str) -> &'a DiffNode {
+pub(super) fn find<'a>(tree: &'a DiffTree, path: &str) -> &'a DiffNode {
     let mut node = tree.root();
     for name in path.split('/') {
         node = tree
@@ -108,16 +120,17 @@ fn each_file_gets_its_action() {
 
     let tree = f.build().unwrap();
 
-    assert_eq!(find(&tree, "new.txt").action(), &Action::Add);
-    assert_eq!(find(&tree, "old.txt").action(), &Action::Delete);
+    assert_eq!(find(&tree, "new.txt").action(), &ADD);
+    assert_eq!(find(&tree, "old.txt").action(), &DELETE);
     assert_eq!(find(&tree, "same.txt").action(), &Action::Unchanged);
-    assert_eq!(find(&tree, "changed.txt").action(), &Action::Update);
+    assert_eq!(find(&tree, "changed.txt").action(), &UPDATE);
     assert_eq!(
         tree.summary(),
         ChangeCounts {
             add: 1,
             delete: 1,
             update: 1,
+            conflict: 0,
             skip: 0
         }
     );
@@ -143,11 +156,12 @@ fn a_folder_counts_the_changes_at_any_depth() {
             add: 3,
             delete: 1,
             update: 0,
+            conflict: 0,
             skip: 0
         }
     );
-    assert_eq!(find(&tree, "docs/a").action(), &Action::Add);
-    assert_eq!(find(&tree, "docs/a/one.txt").action(), &Action::Add);
+    assert_eq!(find(&tree, "docs/a").action(), &ADD);
+    assert_eq!(find(&tree, "docs/a/one.txt").action(), &ADD);
     assert_eq!(tree.summary(), docs.changes());
 }
 
@@ -208,16 +222,13 @@ fn a_file_in_place_of_a_folder_is_an_update_and_back() {
     let tree = f.build().unwrap();
 
     let file = find(&tree, "was_folder");
-    assert_eq!(
-        (file.kind(), file.action()),
-        (NodeKind::File, &Action::Update)
-    );
+    assert_eq!((file.kind(), file.action()), (NodeKind::File, &UPDATE));
     let folder = find(&tree, "was_file");
     assert_eq!(
         (folder.kind(), folder.action()),
-        (NodeKind::Folder, &Action::Update)
+        (NodeKind::Folder, &UPDATE)
     );
-    assert_eq!(find(&tree, "was_file/inner.txt").action(), &Action::Add);
+    assert_eq!(find(&tree, "was_file/inner.txt").action(), &ADD);
 }
 
 #[test]
@@ -233,8 +244,8 @@ fn the_case_of_a_name_is_no_change_where_the_file_system_ignores_it() {
         assert_eq!(node.action(), &Action::Unchanged);
         assert_eq!(names(&tree, NodeId::ROOT, true).len(), 1);
     } else {
-        assert_eq!(find(&tree, "File.txt").action(), &Action::Add);
-        assert_eq!(find(&tree, "file.txt").action(), &Action::Delete);
+        assert_eq!(find(&tree, "File.txt").action(), &ADD);
+        assert_eq!(find(&tree, "file.txt").action(), &DELETE);
     }
 }
 
@@ -287,7 +298,7 @@ fn an_unreadable_folder_is_skipped_and_the_scan_goes_on() {
         node.action(),
         Action::Skip(SkipReason::Unreadable { .. })
     ));
-    assert_eq!(find(&tree, "open.txt").action(), &Action::Add);
+    assert_eq!(find(&tree, "open.txt").action(), &ADD);
 }
 
 #[test]
@@ -297,6 +308,7 @@ fn nothing_is_scanned_unless_the_pair_is_ready() {
         build(
             pair,
             &FilterRules::default(),
+            None,
             &TimeSizeComparer,
             &CancelToken::new(),
             &AtomicU64::new(0),
@@ -346,6 +358,7 @@ fn a_cancelled_build_stops() {
     let result = build(
         &f.pair(),
         &FilterRules::default(),
+        None,
         &TimeSizeComparer,
         &cancel,
         &AtomicU64::new(0),
@@ -364,6 +377,7 @@ fn the_progress_counts_both_sides() {
     build(
         &f.pair(),
         &FilterRules::default(),
+        None,
         &TimeSizeComparer,
         &CancelToken::new(),
         &scanned,
@@ -404,7 +418,10 @@ fn a_node_is_serialized_as_the_ui_reads_it() {
 
     assert_eq!(file["name"], "a.txt");
     assert_eq!(file["kind"], "file");
-    assert_eq!(file["action"], serde_json::json!({ "type": "add" }));
+    assert_eq!(
+        file["action"],
+        serde_json::json!({ "type": "add", "side": "destination" })
+    );
     assert_eq!(file["source"]["size"], 3);
     assert_eq!(file["source"]["modifiedMs"], BASE_SECS * 1000);
     assert_eq!(file["destination"], serde_json::Value::Null);
@@ -450,7 +467,7 @@ fn a_folder_of_a_filter_is_shown_but_not_looked_into() {
         assert_eq!(node.action(), &Action::Skip(SkipReason::Filtered), "{path}");
         assert!(names(&tree, node.id(), true).is_empty(), "{path}");
     }
-    assert_eq!(find(&tree, "docs/e.txt").action(), &Action::Add);
+    assert_eq!(find(&tree, "docs/e.txt").action(), &ADD);
     // Not a problem to look at: only the new file and its folder are counted
     assert_eq!(tree.root().changes().add, 2);
     assert_eq!(tree.root().changes().skip, 0);
@@ -484,7 +501,7 @@ fn a_file_of_a_filter_is_shown_left_out_on_either_side() {
         assert_eq!(node.action(), &Action::Skip(SkipReason::Filtered), "{path}");
         assert_eq!(node.kind(), NodeKind::File, "{path}");
     }
-    assert_eq!(find(&tree, "docs/e.txt").action(), &Action::Add);
+    assert_eq!(find(&tree, "docs/e.txt").action(), &ADD);
     assert_eq!(tree.root().changes().add, 1);
     assert_eq!(tree.root().changes().skip, 0);
 }

@@ -3,7 +3,11 @@
 use serde::Serialize;
 
 use super::Selection;
-use crate::diff::{Action, DiffNode, DiffTree, NodeId, NodeKind};
+use crate::diff::{Action, DiffNode, DiffTree, NodeId, NodeKind, Side};
+
+/// The side the steps are done on. The destination only, for now: the actions of a two-way tree on the
+/// source are not planned.
+pub(crate) const TARGET: Side = Side::Destination;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Op {
@@ -73,7 +77,7 @@ pub fn totals(tree: &DiffTree, selection: &Selection) -> Totals {
 /// An update that puts a file where a folder is, or a folder where a file is: the old one is removed
 /// first.
 pub(crate) fn replaces_kind(node: &DiffNode) -> bool {
-    node.action == Action::Update && (node.kind == NodeKind::Folder || node.destination.is_none())
+    matches!(node.action, Action::Update { .. }) && node.kinds_differ()
 }
 
 struct Walk<'a> {
@@ -96,18 +100,18 @@ impl Walk<'_> {
             }
             match (&node.action, node.kind) {
                 // Whole - only with nothing left out or skipped inside: those stay where they are
-                (Action::Delete, NodeKind::Folder) => {
+                (Action::Delete { side: TARGET }, NodeKind::Folder) => {
                     if self.selection.excluded_below(id) == 0 && node.changes.skip == 0 {
                         out.push(step(id, Op::Remove, 1 + node.changes.changed(), 0));
                         continue;
                     }
                 }
-                (Action::Delete, _) => {
+                (Action::Delete { side: TARGET }, _) => {
                     out.push(step(id, Op::Remove, 1, 0));
                     continue;
                 }
                 // Counted by its addition
-                (Action::Update, _) if replaces_kind(node) => {
+                (Action::Update { side: TARGET }, _) if replaces_kind(node) => {
                     out.push(step(id, Op::Remove, 0, 0));
                 }
                 _ => {}
@@ -126,7 +130,10 @@ impl Walk<'_> {
             if self.skipped(id) {
                 continue;
             }
-            if matches!(node.action, Action::Add | Action::Update) {
+            if matches!(
+                node.action,
+                Action::Add { side: TARGET } | Action::Update { side: TARGET }
+            ) {
                 match node.kind {
                     NodeKind::Folder => out.push(step(id, Op::CreateFolder, 1, 0)),
                     NodeKind::File => {

@@ -2,9 +2,9 @@
 
 use std::ffi::OsString;
 use std::fs::Metadata;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde::{Deserialize, Serialize, Serializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// The index of a node in its tree; the root is [`NodeId::ROOT`]. Valid only for the tree it came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -28,13 +28,34 @@ pub enum NodeKind {
     Link,
 }
 
+/// One of the two folders of a pair.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Side {
+    Source,
+    Destination,
+}
+
+impl Side {
+    pub fn other(self) -> Self {
+        match self {
+            Self::Source => Self::Destination,
+            Self::Destination => Self::Source,
+        }
+    }
+}
+
 /// What is compared of a file: its size and when it was last modified.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileMeta {
     pub size: u64,
     /// `None` where the file system gives no time.
-    #[serde(rename = "modifiedMs", serialize_with = "as_unix_ms")]
+    #[serde(
+        rename = "modifiedMs",
+        serialize_with = "as_unix_ms",
+        deserialize_with = "from_unix_ms"
+    )]
     pub modified: Option<SystemTime>,
 }
 
@@ -56,6 +77,21 @@ fn as_unix_ms<S: Serializer>(time: &Option<SystemTime>, serializer: S) -> Result
     ms.serialize(serializer)
 }
 
+/// Back from [`as_unix_ms`] - to the millisecond, finer than any comparison of the times.
+fn from_unix_ms<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<SystemTime>, D::Error> {
+    let ms = Option::<i64>::deserialize(deserializer)?;
+    Ok(ms.and_then(|ms| {
+        let offset = Duration::from_millis(ms.unsigned_abs());
+        if ms >= 0 {
+            UNIX_EPOCH.checked_add(offset)
+        } else {
+            UNIX_EPOCH.checked_sub(offset)
+        }
+    }))
+}
+
 /// Why a node is left as it is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "reason", rename_all = "camelCase")]
@@ -68,45 +104,84 @@ pub enum SkipReason {
     Filtered,
 }
 
-/// What the sync does to a node, the source to the destination.
+/// Why the two-way sync does not know which side to take: the user chooses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ConflictKind {
+    /// Changed on both sides since the last sync, not alike.
+    BothChanged,
+    /// On both sides, not alike, and no last sync knows it: the first sync, or created on both.
+    BothNew,
+}
+
+/// What the sync does to a node: `side` is where it is done - from the other side. One way it is always
+/// the destination.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Action {
-    /// Only in the source: copied.
-    Add,
-    /// Only in the destination: deleted (a mirror).
-    Delete,
-    /// In both, but another: replaced by the source's - also a file in place of a folder and back.
-    Update,
+    /// Only on the other side: copied to `side`.
+    Add {
+        side: Side,
+    },
+    /// Only on `side`: deleted there - a mirror one way, deleted on the other side two ways.
+    Delete {
+        side: Side,
+    },
+    /// On both, but another: replaced on `side` by the other side's - also a file in place of a folder
+    /// and back.
+    Update {
+        side: Side,
+    },
+    /// Two ways: which side to take is not known - nothing is done until the user chooses.
+    Conflict {
+        kind: ConflictKind,
+    },
     Unchanged,
     Skip(SkipReason),
 }
 
-/// How many nodes inside a folder - at any depth - are changed or skipped.
+impl Action {
+    /// The side the action is done on; `None` - nothing is done.
+    pub fn side(&self) -> Option<Side> {
+        match self {
+            Self::Add { side } | Self::Delete { side } | Self::Update { side } => Some(*side),
+            Self::Conflict { .. } | Self::Unchanged | Self::Skip(_) => None,
+        }
+    }
+}
+
+/// How many nodes inside a folder - at any depth - are changed, in conflict or skipped.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangeCounts {
     pub add: u64,
     pub delete: u64,
     pub update: u64,
+    /// Not synced until the user chooses a side.
+    pub conflict: u64,
     pub skip: u64,
 }
 
 impl ChangeCounts {
     pub(crate) fn count(&mut self, action: &Action) {
         match action {
-            Action::Add => self.add += 1,
-            Action::Delete => self.delete += 1,
-            Action::Update => self.update += 1,
+            Action::Add { .. } => self.add += 1,
+            Action::Delete { .. } => self.delete += 1,
+            Action::Update { .. } => self.update += 1,
+            Action::Conflict { .. } => self.conflict += 1,
             // Not a problem to look at: the user chose it
             Action::Skip(SkipReason::Filtered) | Action::Unchanged => {}
             Action::Skip(_) => self.skip += 1,
         }
     }
 
-    /// The changed ones only - without the skipped.
+    /// The changed ones only - without the conflicts and the skipped.
     pub(crate) fn changed_only(self) -> Self {
-        Self { skip: 0, ..self }
+        Self {
+            conflict: 0,
+            skip: 0,
+            ..self
+        }
     }
 
     /// `other` taken away, kind by kind - never below zero.
@@ -115,6 +190,7 @@ impl ChangeCounts {
             add: self.add.saturating_sub(other.add),
             delete: self.delete.saturating_sub(other.delete),
             update: self.update.saturating_sub(other.update),
+            conflict: self.conflict.saturating_sub(other.conflict),
             skip: self.skip.saturating_sub(other.skip),
         }
     }
@@ -123,10 +199,11 @@ impl ChangeCounts {
         self.add += other.add;
         self.delete += other.delete;
         self.update += other.update;
+        self.conflict += other.conflict;
         self.skip += other.skip;
     }
 
-    /// Added, deleted and updated - what the sync does something to; not the skipped ones.
+    /// Added, deleted and updated - what the sync does something to; not the conflicts nor the skipped.
     pub fn changed(&self) -> u64 {
         self.add + self.delete + self.update
     }
@@ -181,22 +258,30 @@ impl DiffNode {
 
     /// Added, deleted or updated itself - the sync does something to it.
     pub fn is_changed(&self) -> bool {
-        matches!(self.action, Action::Add | Action::Delete | Action::Update)
+        self.action.side().is_some()
+    }
+
+    /// The file on a side; `None` for a folder, a link or nothing there.
+    pub fn meta(&self, side: Side) -> Option<FileMeta> {
+        match side {
+            Side::Source => self.source,
+            Side::Destination => self.destination,
+        }
     }
 
     pub fn changes(&self) -> ChangeCounts {
         self.changes
     }
 
-    /// Whether the destination has it as the other kind: a folder in place of a file, a file in place of
-    /// a folder. The node is of the source's kind then.
-    pub fn other_kind_in_destination(&self) -> bool {
-        match self.kind {
-            // A folder has no meta of its own: only a file of the destination puts one there
-            NodeKind::Folder => self.destination.is_some(),
-            // Updated with no file in the destination: a folder was there
-            NodeKind::File => self.action == Action::Update && self.destination.is_none(),
-            NodeKind::Link => false,
+    /// Whether the two sides have it as different kinds: a folder on one, a file on the other. The node
+    /// is of the kind of the side copied from then; in a conflict - a folder.
+    pub fn kinds_differ(&self) -> bool {
+        match (self.kind, &self.action) {
+            // A folder has no meta of its own: only a file of a side puts one there
+            (NodeKind::Folder, _) => self.source.is_some() || self.destination.is_some(),
+            // Updated with no file on its side: a folder was there
+            (NodeKind::File, Action::Update { side }) => self.meta(*side).is_none(),
+            (NodeKind::File | NodeKind::Link, _) => false,
         }
     }
 

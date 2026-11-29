@@ -26,7 +26,7 @@ pub fn add_node(
     let relative = tree.relative_path(id).ok_or(FilterError::Missing)?;
 
     let mut next = rules.clone();
-    let (folder, file) = match (node.kind(), node.other_kind_in_destination()) {
+    let (folder, file) = match (node.kind(), node.kinds_differ()) {
         (NodeKind::Link, _) => return Err(FilterError::NotAddable),
         (_, true) => (true, true),
         (NodeKind::Folder, false) => (true, false),
@@ -76,6 +76,7 @@ mod tests {
         let tree = build(
             &pair,
             &FilterRules::default(),
+            None,
             &TimeSizeComparer,
             &CancelToken::new(),
             &AtomicU64::new(0),
@@ -172,6 +173,7 @@ mod tests {
         let tree = build(
             &pair,
             &FilterRules::default(),
+            None,
             &TimeSizeComparer,
             &CancelToken::new(),
             &AtomicU64::new(0),

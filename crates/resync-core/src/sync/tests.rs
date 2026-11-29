@@ -52,6 +52,7 @@ impl Fixture {
         build(
             &pair,
             &FilterRules::default(),
+            None,
             &TimeSizeComparer,
             &CancelToken::new(),
             &AtomicU64::new(0),

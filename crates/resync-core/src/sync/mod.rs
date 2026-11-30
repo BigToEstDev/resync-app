@@ -7,6 +7,7 @@ mod copy;
 mod deletion;
 mod dispose;
 mod error;
+mod guard;
 mod order;
 mod run;
 mod selection;
@@ -16,6 +17,7 @@ pub use copy::{CHUNK_SIZE, TEMP_PREFIX};
 pub use deletion::{DeletionMode, VersionNaming};
 pub use dispose::{Bin, Disposer, PermanentDisposer, SystemBin, TrashDisposer};
 pub use error::SyncError;
+pub use guard::{MASS_DELETION_MIN_FILES, MASS_DELETION_MIN_PERCENT, mass_deletion};
 pub use order::{Totals, totals};
 pub use run::{
     DoneNodes, FailureReason, ProgressSnapshot, SyncFailure, SyncProgress, SyncReport, Synced,
@@ -28,6 +30,8 @@ pub use versions::{
 
 #[cfg(test)]
 mod dispose_tests;
+#[cfg(test)]
+mod guard_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

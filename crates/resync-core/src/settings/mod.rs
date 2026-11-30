@@ -27,7 +27,7 @@ pub enum ThemeMode {
 }
 
 /// A missing field reads as its default, so a file of an older version still loads.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub theme: ThemeMode,
@@ -39,6 +39,22 @@ pub struct Settings {
     pub version_naming: VersionNaming,
     /// What is not synced in any profile - absolute paths and masks ([`crate::filter`]).
     pub filter: FilterRules,
+    /// Whether a sync that deletes or replaces much of a side waits to be confirmed
+    /// ([`crate::sync::mass_deletion`]).
+    pub mass_deletion_warning: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            theme: ThemeMode::default(),
+            language: None,
+            deletion: DeletionMode::default(),
+            version_naming: VersionNaming::default(),
+            filter: FilterRules::default(),
+            mass_deletion_warning: true,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -108,6 +124,7 @@ mod tests {
         assert_eq!(settings.deletion, DeletionMode::Trash);
         assert_eq!(settings.version_naming, VersionNaming::TimestampFolder);
         assert!(settings.filter.is_empty());
+        assert!(settings.mass_deletion_warning);
     }
 
     #[test]
@@ -123,6 +140,7 @@ mod tests {
                 files: vec![PathBuf::from("/data/notes.txt")],
                 masks: vec!["*.tmp".into()],
             },
+            mass_deletion_warning: false,
         };
 
         store(&dir).save(&settings).unwrap();

@@ -55,6 +55,7 @@ pub fn run() {
             commands::session::session_set_active_preset,
             commands::settings::settings_get,
             commands::settings::settings_update,
+            commands::sync::sync_check,
             commands::sync::sync_run,
             commands::sync::sync_cancel,
         ])

@@ -51,7 +51,7 @@ export function DiffButton({ state, processor }: { state: DiffState; processor: 
           disabled={!processor.canSync()}
           onClick={() => void processor.sync()}
         >
-          <FolderSync />
+          {state.checking ? <LoaderCircle className="animate-spin" /> : <FolderSync />}
           <span className="truncate">{t("sync")}</span>
         </Button>
         <ButtonTip title={t("show_differences")} hint={showDiffHint(state, t)}>

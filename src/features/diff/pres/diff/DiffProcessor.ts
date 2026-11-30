@@ -21,7 +21,7 @@ import type { DiffRepository } from "../../domain/DiffRepository";
 import type { DiffView, DiffViewStore } from "../../domain/DiffViewStore";
 import { NO_SYNC_PROGRESS } from "../../domain/SyncReport";
 import type { SyncRepository } from "../../domain/SyncRepository";
-import { initialDiffState, type DiffState } from "./DiffState";
+import { initialDiffState, type DiffState, type DiffStatus } from "./DiffState";
 
 /** Where the tree of a build was left: its open folders and its scroll. */
 export interface TreeView {
@@ -140,7 +140,7 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
   syncDirectly(): Promise<void> {
     return this.scan(async (scope, { run, totals }) => {
       if (totals.items > 0) {
-        await this.runSync(scope, null, run);
+        await this.checkThenSync(scope, null, run);
         return;
       }
       await this.reset();
@@ -374,8 +374,14 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
 
   /** Whether a node of the shown diff can be changed now: a menu of it chosen - nothing else on its way. */
   isFree(): boolean {
-    const { status, toggling, resolving, addingToFilter } = this.container.state;
-    return status.type === "ready" && !toggling && resolving === null && addingToFilter === null;
+    const { status, toggling, resolving, addingToFilter, checking } = this.container.state;
+    return (
+      status.type === "ready" &&
+      !toggling &&
+      resolving === null &&
+      addingToFilter === null &&
+      !checking
+    );
   }
 
   /**
@@ -383,12 +389,13 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
    * the card does not block it.
    */
   canSync(): boolean {
-    const { status, toggling, resolving, blocked } = this.container.state;
+    const { status, toggling, resolving, blocked, checking } = this.container.state;
     return (
       status.type === "ready" &&
       status.totals.items > 0 &&
       !toggling &&
       resolving === null &&
+      !checking &&
       !blocked
     );
   }
@@ -401,16 +408,87 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
     const { status } = this.container.state;
     if (status.type !== "ready" || !this.canSync()) return Promise.resolve();
     const { root, run } = status;
-    return this.container.launch((scope) => this.runSync(scope, root, run));
+    return this.container.launch((scope) => this.checkThenSync(scope, root, run));
   }
 
-  /** Syncs the diff `run`; `root` - the tree shown meanwhile, `null` - none. */
-  private async runSync(
+  /**
+   * The mass deletion asked about is confirmed: the diff is synced. Ignored unless the question is open.
+   */
+  confirmMassDeletion(): Promise<void> {
+    const { dialog } = this.container.state;
+    if (dialog?.type !== "massDeletion") return Promise.resolve();
+    const { root, run } = dialog;
+    this.container.reduce((s) => ({ ...s, dialog: null }));
+    return this.container.launch((scope) => this.runSync(scope, root, run, true));
+  }
+
+  /**
+   * The mass deletion asked about is not done: the shown diff stays; synced without showing it - the
+   * diff is forgotten.
+   */
+  cancelMassDeletion(): Promise<void> {
+    const { dialog } = this.container.state;
+    if (dialog?.type !== "massDeletion") return Promise.resolve();
+    this.closeDialog();
+    return dialog.root === null ? this.reset() : Promise.resolve();
+  }
+
+  /**
+   * Asks the core first whether the sync of the diff `run` deletes or replaces much of a side: then the
+   * question - nothing is started; else the sync. `root` - the tree shown, `null` - none.
+   */
+  private async checkThenSync(
     scope: LaunchScope<DiffState, NoEffect>,
     root: DiffNode | null,
     run: number,
   ): Promise<void> {
+    const request = this.request;
+    scope.reduce((s) => ({ ...s, checking: true }));
+    let count: number | null;
+    try {
+      count = await this.syncs.check(this.profileId, run);
+    } catch (error) {
+      scope.reduce((s) => ({ ...s, checking: false }));
+      if (request === this.request) this.syncFailed(scope, error);
+      return;
+    }
+    scope.reduce((s) => ({ ...s, checking: false }));
+    // Reset or built anew meanwhile
+    if (request !== this.request) return;
+    if (count === null) {
+      await this.runSync(scope, root, run);
+      return;
+    }
+    this.askMassDeletion(scope, count, root, run, this.container.state.status);
+  }
+
+  /** The question of a mass deletion; `status` - the shown one, or none when synced without showing. */
+  private askMassDeletion(
+    scope: LaunchScope<DiffState, NoEffect>,
+    count: number,
+    root: DiffNode | null,
+    run: number,
+    status: DiffStatus,
+  ): void {
+    scope.reduce((s) => ({
+      ...s,
+      status: status.type === "ready" ? status : { type: "idle" },
+      dialog: { type: "massDeletion", count, root, run },
+    }));
+  }
+
+  /**
+   * Syncs the diff `run`; `root` - the tree shown meanwhile, `null` - none. The core refuses a mass
+   * deletion not confirmed - asked about then, as by `checkThenSync`.
+   */
+  private async runSync(
+    scope: LaunchScope<DiffState, NoEffect>,
+    root: DiffNode | null,
+    run: number,
+    massDeletionConfirmed = false,
+  ): Promise<void> {
     const request = ++this.request;
+    const before = this.container.state.status;
 
     this.activity.begin(this.profileId);
     scope.reduce((s) => ({
@@ -418,12 +496,17 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
       status: { type: "syncing", root, run, progress: NO_SYNC_PROGRESS },
     }));
     try {
-      const report = await this.syncs.run(this.profileId, run, (progress) => {
-        if (request !== this.request) return;
-        scope.reduce((s) =>
-          s.status.type === "syncing" ? { ...s, status: { ...s.status, progress } } : s,
-        );
-      });
+      const report = await this.syncs.run(
+        this.profileId,
+        run,
+        massDeletionConfirmed,
+        (progress) => {
+          if (request !== this.request) return;
+          scope.reduce((s) =>
+            s.status.type === "syncing" ? { ...s, status: { ...s.status, progress } } : s,
+          );
+        },
+      );
       this.forgetTree();
       scope.reduce((s) => ({
         ...s,
@@ -434,20 +517,31 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
         dialog: report.failures.length > 0 ? { type: "failures", failures: report.failures } : null,
       }));
     } catch (error) {
-      this.forgetTree();
-      const { kind, path } = diffFailureOf(error);
-      if (kind === "unexpected") this.errorLog.unexpected("diff.sync", error);
-      scope.reduce((s) => ({
-        ...s,
-        checks: {},
-        included: {},
-        ...(kind === "diffOutdated"
-          ? { status: { type: "idle" }, dialog: { type: "outdated" } }
-          : { status: { type: "failed", kind, path } }),
-      }));
+      const { kind, count } = diffFailureOf(error);
+      // Nothing done, the diff is ready still: shown again as it was
+      if (kind === "massDeletion") {
+        this.askMassDeletion(scope, count ?? 0, root, run, before);
+        return;
+      }
+      this.syncFailed(scope, error);
     } finally {
       this.activity.end(this.profileId);
     }
+  }
+
+  /** A check or a sync failed: the diff is forgotten - the folders changed, or it is not the core's. */
+  private syncFailed(scope: LaunchScope<DiffState, NoEffect>, error: unknown): void {
+    this.forgetTree();
+    const { kind, path } = diffFailureOf(error);
+    if (kind === "unexpected") this.errorLog.unexpected("diff.sync", error);
+    scope.reduce((s) => ({
+      ...s,
+      checks: {},
+      included: {},
+      ...(kind === "diffOutdated"
+        ? { status: { type: "idle" }, dialog: { type: "outdated" } }
+        : { status: { type: "failed", kind, path } }),
+    }));
   }
 
   /** Stops the sync before its next step; what was done stays done. */

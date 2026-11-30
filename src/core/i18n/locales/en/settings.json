@@ -23,6 +23,9 @@
   "compare_description": "How the files of the two folders are told apart",
   "compare_time_size": "Time and size",
 
+  "mass_deletion_title": "Mass deletion warning",
+  "mass_deletion_description": "Ask before a sync that deletes or replaces most of the files in a folder",
+
   "deletion_title": "Deleted files",
   "deletion_description": "What happens to the files the sync deletes or replaces",
   "deletion_permanent": "Delete for good",

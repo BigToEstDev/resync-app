@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
+    "icons": "tauri icon src-tauri/icons/icon.svg && node -e \"['android','ios'].forEach(d => require('fs').rmSync('src-tauri/icons/' + d, { recursive: true, force: true }))\"",
     "test": "vitest run",
     "lint": "eslint .",
     "format": "prettier --write .",

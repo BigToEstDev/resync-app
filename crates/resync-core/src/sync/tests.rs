@@ -36,7 +36,7 @@ impl Fixture {
         }
     }
 
-    fn build(&self) -> DiffTree {
+    pub(super) fn build(&self) -> DiffTree {
         self.build_filtered(FilterRules::default())
     }
 

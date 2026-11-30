@@ -24,17 +24,23 @@ export const DIFF_FAILURE_KINDS = [
   "diffStale",
   "syncBusy",
   "diffOutdated",
+  // The sync deletes or replaces much of a side: it waits to be confirmed
+  "massDeletion",
 ] as const;
 
 /** Why building, reading or syncing a diff failed; `unexpected` - not a failure of the core's. */
 export type DiffFailureKind = (typeof DIFF_FAILURE_KINDS)[number] | "unexpected";
 
-/** `path` - the folder of `folderUnreadable`; `cause` - what the command or the bridge failed with, for the log. */
+/**
+ * `path` - the folder of `folderUnreadable`; `cause` - what the command or the bridge failed with, for the log;
+ * `count` - the files of `massDeletion`.
+ */
 export class DiffFailure extends Error {
   constructor(
     readonly kind: DiffFailureKind,
     readonly path: string | null = null,
     readonly cause?: unknown,
+    readonly count: number | null = null,
   ) {
     super(`diff operation failed: ${kind}`);
     this.name = "DiffFailure";

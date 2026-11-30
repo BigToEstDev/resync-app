@@ -8,6 +8,9 @@ resolver = "3"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-only"
+# What the app tells of itself in the settings, "About" (`src-tauri/src/commands/app.rs`): public addresses
+repository = "https://github.com/BigToEstDev/resync-app"
+homepage = "https://bigtoestdev.github.io/resync"
 
 [workspace.dependencies]
 resync-core = { path = "crates/resync-core" }

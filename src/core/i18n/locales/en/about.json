@@ -1,0 +1,26 @@
+{
+  "version": "Version {{version}}",
+  "description": "Free and open-source folder sync. No ads and no trackers — an independent project made by volunteer work.",
+
+  "free_title": "Free — and it stays so",
+  "license": "Distributed under the GPL-3.0 licence \"as is\", with no warranty. Keep a backup of the files that matter.",
+  "support_text": "Supporting the project helps it grow: donations go to signing the app and to the stores.",
+  "support": "Support the project",
+
+  "privacy_title": "Collects nothing",
+  "privacy_text": "No analytics, no telemetry, no account. Your files stay on your drives.",
+  "privacy_policy": "Privacy policy",
+
+  "contacts": "Contact",
+  "email": "Email",
+  "email_copied": "Copied",
+  "site": "Website",
+  "report_issue": "Report a bug",
+  "report_issue_text": "Describe it in Issues on GitHub",
+
+  "open_source": "Open source",
+  "source_code": "Source code",
+  "licenses": "Licences of the libraries",
+
+  "load_failed": "Could not load the information about the app"
+}

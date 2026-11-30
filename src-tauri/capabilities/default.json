@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window: the core of Tauri, the custom title bar (drag, minimize, maximize, close), the system picker of files and folders, showing a file in the file manager",
+  "description": "The main window: the core of Tauri, the custom title bar (drag, minimize, maximize, close), the system picker of files and folders, showing a file in the file manager, the pages of the app - its repository and its site - in the browser",
   "windows": ["main"],
   "permissions": [
     "core:default",
@@ -10,6 +10,15 @@
     "core:window:allow-toggle-maximize",
     "core:window:allow-close",
     "dialog:allow-open",
-    "opener:allow-reveal-item-in-dir"
+    "opener:allow-reveal-item-in-dir",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "https://github.com/BigToEstDev/resync-app" },
+        { "url": "https://github.com/BigToEstDev/resync-app/*" },
+        { "url": "https://bigtoestdev.github.io/resync" },
+        { "url": "https://bigtoestdev.github.io/resync/*" }
+      ]
+    }
   ]
 }

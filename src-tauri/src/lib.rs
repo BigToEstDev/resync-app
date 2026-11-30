@@ -1,13 +1,18 @@
 mod commands;
 mod diffs;
+mod dirs;
 mod error;
 mod logging;
 mod progress;
 mod state;
 
-use tauri::Manager;
+use tauri::{Manager, WebviewWindowBuilder};
 
+use crate::dirs::AppDirs;
 use crate::state::AppState;
+
+/// The window of the app, in `tauri.conf.json` - with `create: false`, built in `setup`.
+const MAIN_WINDOW: &str = "main";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -17,8 +22,20 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let data_dir = app.path().app_data_dir()?;
-            app.manage(AppState::new(&data_dir));
+            let dirs = AppDirs::resolve(app.handle())?;
+            app.manage(AppState::new(&dirs.data));
+            // Created here, not by the config: the webview's folder is ours, not the identifier's
+            let main = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|window| window.label == MAIN_WINDOW)
+                .ok_or("no main window in the config")?
+                .clone();
+            WebviewWindowBuilder::from_config(app.handle(), &main)?
+                .data_directory(dirs.webview)
+                .build()?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

@@ -137,7 +137,11 @@ function Tree({
   }
   const ready = state.status.type === "ready";
   const editable =
-    ready && !state.toggling && state.resolving === null && state.addingToFilter === null;
+    ready &&
+    !state.toggling &&
+    !state.checking &&
+    state.resolving === null &&
+    state.addingToFilter === null;
 
   const renderRow = (item: ItemInstance<DiffNode>, style: CSSProperties) => {
     const id = Number(item.getId());

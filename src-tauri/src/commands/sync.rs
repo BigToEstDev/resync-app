@@ -25,6 +25,33 @@ struct SyncProgressEvent {
     progress: ProgressSnapshot,
 }
 
+/// The files the sync of the diff `run` deletes or replaces, when they are much of a side and the settings
+/// warn of it - asked about before `sync_run`; `null` - nothing to ask. Nothing is done, the diff stays.
+#[tauri::command]
+pub async fn sync_check(
+    state: State<'_, AppState>,
+    id: String,
+    run: RunId,
+) -> Result<Option<u64>, CommandError> {
+    let id = ProfileId::parse(&id).ok_or(CommandError::NotFound)?;
+    let settings = state.settings.clone();
+    let warn = blocking(move || Ok(lock(&settings).load().mass_deletion_warning)).await?;
+    if !warn {
+        return Ok(None);
+    }
+    mass_deletion_of(&state, id, run).await
+}
+
+/// The mass deletion of the ready diff `run` ([`crate::diffs::Diffs::mass_deletion`]).
+async fn mass_deletion_of(
+    state: &AppState,
+    id: ProfileId,
+    run: RunId,
+) -> Result<Option<u64>, CommandError> {
+    let diffs = state.diffs.clone();
+    blocking(move || Ok(lock(&diffs).mass_deletion(id, run)?)).await
+}
+
 /// Syncs the included part of the profile's diff `run`, sending [`PROGRESS_EVENT`] meanwhile; the
 /// deleted and the replaced go as the profile says - for good, to the trash, to its versions folder named
 /// as the settings say. Not unless every folder of the profile is there - nothing is created. The diff is forgotten after it - also when it fails: the folders changed.
@@ -61,11 +88,9 @@ pub async fn sync_run(
         (DeletionMode::Versioning, None) => return Err(CommandError::VersionsNotChosen),
     };
 
-    if warn_mass_deletion {
-        let diffs = state.diffs.clone();
-        if let Some(count) = blocking(move || Ok(lock(&diffs).mass_deletion(id, run)?)).await? {
-            return Err(CommandError::MassDeletion { count });
-        }
+    // The UI asks first (`sync_check`); this one keeps it so even when it did not
+    if warn_mass_deletion && let Some(count) = mass_deletion_of(&state, id, run).await? {
+        return Err(CommandError::MassDeletion { count });
     }
 
     let job = lock(&state.diffs).begin_sync(id, run)?;

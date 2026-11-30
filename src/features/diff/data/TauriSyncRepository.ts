@@ -11,8 +11,12 @@ const PROGRESS_EVENT = "sync-progress";
 
 type ProgressPayload = SyncProgress & { profileId: string };
 
-/** The sync through `sync_run` / `sync_cancel` and the `sync-progress` event. */
+/** The sync through `sync_check` / `sync_run` / `sync_cancel` and the `sync-progress` event. */
 export class TauriSyncRepository implements SyncRepository {
+  check(profileId: string, run: number): Promise<number | null> {
+    return invokeCommand<number | null>("sync_check", { id: profileId, run }, toDiffFailure);
+  }
+
   async run(
     profileId: string,
     run: number,

@@ -52,6 +52,8 @@ export interface DiffState {
   included: Record<number, ChangeCounts>;
   /** A toggle is on its way: the sync waits for it. */
   toggling: boolean;
+  /** The core is asked whether the sync deletes much, before it starts: the sync waits for it. */
+  checking: boolean;
   /** The conflict whose version is being chosen: the sync and the menus wait for it. */
   resolving: number | null;
   /**
@@ -77,6 +79,7 @@ export const initialDiffState: DiffState = {
   checks: {},
   included: {},
   toggling: false,
+  checking: false,
   resolving: null,
   reload: null,
   addingToFilter: null,

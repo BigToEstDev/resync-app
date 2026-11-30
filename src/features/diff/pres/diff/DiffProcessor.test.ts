@@ -135,6 +135,9 @@ class FakeSyncs implements SyncRepository {
   runs: number[] = [];
   /** Whether each run was confirmed to delete much. */
   confirmed: boolean[] = [];
+  /** What `check` answers: the files of a mass deletion, `null` - none; an error - it fails. */
+  massDeletion: number | null | DiffFailure = null;
+  checked: number[] = [];
   private onProgress: (progress: SyncProgress) => void = () => {};
   private settle: { resolve: (report: SyncReport) => void; reject: (e: unknown) => void } | null =
     null;
@@ -155,6 +158,12 @@ class FakeSyncs implements SyncRepository {
 
   cancel = async (id: string) => {
     this.cancelled.push(id);
+  };
+
+  check = async (_id: string, run: number) => {
+    this.checked.push(run);
+    if (this.massDeletion instanceof DiffFailure) throw this.massDeletion;
+    return this.massDeletion;
   };
 
   progress(progress: SyncProgress) {
@@ -457,6 +466,8 @@ describe("DiffProcessor", () => {
     await built(processor, repository);
 
     const syncing = processor.sync();
+    // The check comes first
+    await settled();
     expect(activity.profileId).toBe(PROFILE);
     expect(processor.container.state.status).toMatchObject({ type: "syncing", run: 1 });
     const progress = { itemsDone: 1, itemsTotal: 3, bytesDone: 10, bytesTotal: 30 };
@@ -481,6 +492,8 @@ describe("DiffProcessor", () => {
     await built(processor, repository);
 
     const syncing = processor.sync();
+    // The check comes first
+    await settled();
     const failures = [{ path: "a.txt", type: "changed" as const }];
     syncs.finish({ done: 2, failures, cancelled: false });
     await syncing;
@@ -496,6 +509,8 @@ describe("DiffProcessor", () => {
     await built(processor, repository);
 
     const syncing = processor.sync();
+    // The check comes first
+    await settled();
     syncs.fail(new DiffFailure("diffOutdated"));
     await syncing;
 
@@ -507,22 +522,25 @@ describe("DiffProcessor", () => {
     expect(log.logged).toEqual([]);
   });
 
-  it("a mass deletion keeps the diff shown and syncs it once confirmed", async () => {
-    const { processor, repository, syncs, log } = await started();
+  it("a mass deletion is asked about before the sync starts, and synced once confirmed", async () => {
+    const { processor, repository, syncs, activity, log } = await started();
     await built(processor, repository);
     const shown = processor.container.state.status;
+    syncs.massDeletion = 40;
 
-    const syncing = processor.sync();
-    syncs.fail(new DiffFailure("massDeletion", null, undefined, 40));
-    await syncing;
+    const asking = processor.sync();
+    expect(processor.container.state.checking).toBe(true);
+    expect(processor.canSync()).toBe(false);
+    await asking;
 
-    expect(processor.container.state.status).toEqual(shown);
-    expect(processor.container.state.dialog).toMatchObject({
-      type: "massDeletion",
-      count: 40,
-      run: 1,
+    expect(syncs.checked).toEqual([1]);
+    expect(syncs.runs).toEqual([]);
+    expect(activity.profileId).toBeNull();
+    expect(processor.container.state).toMatchObject({
+      status: shown,
+      checking: false,
+      dialog: { type: "massDeletion", count: 40, run: 1 },
     });
-    expect(processor.treeView(1)).not.toBeNull();
     expect(log.logged).toEqual([]);
 
     const confirmed = processor.confirmMassDeletion();
@@ -530,8 +548,8 @@ describe("DiffProcessor", () => {
     syncs.finish({ done: 40, failures: [], cancelled: false });
     await confirmed;
 
-    expect(syncs.runs).toEqual([1, 1]);
-    expect(syncs.confirmed).toEqual([false, true]);
+    expect(syncs.runs).toEqual([1]);
+    expect(syncs.confirmed).toEqual([true]);
     expect(processor.container.state.status).toEqual({ type: "idle" });
   });
 
@@ -539,27 +557,70 @@ describe("DiffProcessor", () => {
     const { processor, repository, syncs } = await started();
     await built(processor, repository);
     const shown = processor.container.state.status;
+    syncs.massDeletion = 40;
 
-    const syncing = processor.sync();
-    syncs.fail(new DiffFailure("massDeletion", null, undefined, 40));
-    await syncing;
+    await processor.sync();
     await processor.cancelMassDeletion();
 
     expect(processor.container.state).toMatchObject({ status: shown, dialog: null });
     expect(repository.cancelled).toEqual([]);
-    expect(syncs.runs).toEqual([1]);
+    expect(syncs.runs).toEqual([]);
   });
 
-  it("with the differences off, a mass deletion not confirmed forgets the diff", async () => {
+  it("nothing to ask: the sync starts after the check, not confirmed", async () => {
+    const { processor, repository, syncs } = await started();
+    await built(processor, repository);
+
+    const syncing = processor.sync();
+    await settled();
+    expect(processor.container.state.status).toMatchObject({ type: "syncing" });
+    syncs.finish({ done: 3, failures: [], cancelled: false });
+    await syncing;
+
+    expect(syncs.checked).toEqual([1]);
+    expect(syncs.confirmed).toEqual([false]);
+  });
+
+  it("the core refusing a mass deletion the check did not see: asked about as well", async () => {
+    const { processor, repository, syncs } = await started();
+    await built(processor, repository);
+    const shown = processor.container.state.status;
+
+    const syncing = processor.sync();
+    await settled();
+    syncs.fail(new DiffFailure("massDeletion", null, undefined, 40));
+    await syncing;
+
+    expect(processor.container.state).toMatchObject({
+      status: shown,
+      dialog: { type: "massDeletion", count: 40, run: 1 },
+    });
+  });
+
+  it("a failed check is shown as a failed sync, nothing started", async () => {
+    const { processor, repository, syncs } = await started();
+    await built(processor, repository);
+    syncs.massDeletion = new DiffFailure("diffStale");
+
+    await processor.sync();
+
+    expect(syncs.runs).toEqual([]);
+    expect(processor.container.state).toMatchObject({
+      status: { type: "failed", kind: "diffStale" },
+      checking: false,
+    });
+  });
+
+  it("with the differences off, a mass deletion is asked about after the scan", async () => {
     const { processor, repository, syncs } = await started();
     processor.setShowDiff(false);
+    syncs.massDeletion = 40;
 
     const going = processor.syncDirectly();
     repository.finish();
-    await settled();
-    syncs.fail(new DiffFailure("massDeletion", null, undefined, 40));
     await going;
 
+    expect(syncs.runs).toEqual([]);
     expect(processor.container.state).toMatchObject({
       status: { type: "idle" },
       dialog: { type: "massDeletion", count: 40, root: null, run: 1 },
@@ -589,6 +650,8 @@ describe("DiffProcessor", () => {
     };
     await processor.toggle(0);
     void processor.sync();
+    // The check comes first
+    await settled();
     await processor.reset();
     await processor.build();
     expect(processor.container.state.status).toMatchObject({ type: "syncing" });
@@ -707,6 +770,8 @@ describe("DiffProcessor", () => {
     await built(processor, repository);
 
     void processor.sync();
+    // The check comes first
+    await settled();
     await processor.cancelSync();
 
     expect(syncs.cancelled).toEqual([PROFILE]);

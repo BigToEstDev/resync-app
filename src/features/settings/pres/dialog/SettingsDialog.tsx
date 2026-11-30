@@ -1,4 +1,4 @@
-import { FolderSync, FolderX, Layers, Palette, type LucideIcon } from "lucide-react";
+import { FolderSync, FolderX, Info, Layers, Palette, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useAppContainer } from "@/app/AppContainerContext";
@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProcessor } from "@/core/mvi/useProcessor";
+import { AboutSection } from "@/features/about/pres/AboutSection";
 import { GlobalFilterSection } from "@/features/filter/pres/global/GlobalFilterSection";
 import { PresetsSettingsSection } from "@/features/profiles/pres/settings/PresetsSettingsSection";
 import { cn } from "@/lib/utils";
@@ -23,6 +24,7 @@ const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
   sync: FolderSync,
   filter: FolderX,
   presets: Layers,
+  about: Info,
 };
 
 /**
@@ -113,8 +115,9 @@ function SectionContent({
 }) {
   const { t } = useTranslation(["settings", "common"]);
 
-  // The presets and the filter are kept apart from the settings, with their own processors
+  // The presets, the filter and "About" are kept apart from the settings, with their own processors
   if (state.section === "presets") return <PresetsSettingsSection />;
+  if (state.section === "about") return <AboutSection />;
   if (state.section === "filter") return <GlobalFilterSection />;
 
   if (state.status === "loading") {

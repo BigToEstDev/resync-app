@@ -1,3 +1,4 @@
+import enAbout from "./locales/en/about.json";
 import enCard from "./locales/en/card.json";
 import enCommon from "./locales/en/common.json";
 import enDiff from "./locales/en/diff.json";
@@ -5,6 +6,7 @@ import enFilter from "./locales/en/filter.json";
 import enProfiles from "./locales/en/profiles.json";
 import enSettings from "./locales/en/settings.json";
 import enShell from "./locales/en/shell.json";
+import ruAbout from "./locales/ru/about.json";
 import ruCard from "./locales/ru/card.json";
 import ruCommon from "./locales/ru/common.json";
 import ruDiff from "./locales/ru/diff.json";
@@ -32,6 +34,7 @@ export const resources = {
     diff: enDiff,
     filter: enFilter,
     settings: enSettings,
+    about: enAbout,
   },
   ru: {
     common: ruCommon,
@@ -41,6 +44,7 @@ export const resources = {
     diff: ruDiff,
     filter: ruFilter,
     settings: ruSettings,
+    about: ruAbout,
   },
 } as const;
 

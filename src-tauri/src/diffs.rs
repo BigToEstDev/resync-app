@@ -9,7 +9,7 @@ use resync_core::diff::{
     ChangeCounts, DiffNode, DiffTree, NodeId, ResolveError, ScannedFolder, Side, TimeSizeComparer,
 };
 use resync_core::profile::{ProfileId, SyncDirection};
-use resync_core::sync::{CheckState, Selection, Totals, totals};
+use resync_core::sync::{CheckState, Selection, Totals, mass_deletion, totals};
 use serde::{Deserialize, Serialize};
 
 /// A build of a diff; a newer build of the profile makes an older one stale, so a late result of a
@@ -270,6 +270,21 @@ impl Diffs {
         }
     }
 
+    /// The files the included part of the ready diff `run` deletes or replaces, when they are much of a
+    /// side ([`mass_deletion`]); `None` - they are not.
+    pub fn mass_deletion(&self, profile: ProfileId, run: RunId) -> Result<Option<u64>, DiffsError> {
+        match self.slots.get(&profile) {
+            Some(Slot::Ready {
+                run: current,
+                tree,
+                selection,
+            }) if *current == run => Ok(mass_deletion(tree, selection)),
+            Some(Slot::Ready { .. } | Slot::Building { .. }) => Err(DiffsError::Stale),
+            Some(Slot::Syncing { .. }) => Err(DiffsError::Busy),
+            None => Err(DiffsError::NotReady),
+        }
+    }
+
     /// Starts the sync of the ready diff `run`: from now on it is not built again or changed until
     /// [`Self::end_sync`].
     pub fn begin_sync(&mut self, profile: ProfileId, run: RunId) -> Result<SyncJob, DiffsError> {
@@ -468,6 +483,24 @@ mod tests {
         let ready = diffs.ready(profile).unwrap();
         assert_eq!(ready.run, run);
         assert_eq!(ready.root.check, Some(CheckState::Included));
+    }
+
+    #[test]
+    fn the_mass_deletion_is_read_of_the_ready_diff_only() {
+        let mut diffs = Diffs::default();
+        let profile = ProfileId::new();
+        assert!(matches!(
+            diffs.mass_deletion(profile, RunId(0)),
+            Err(DiffsError::NotReady)
+        ));
+
+        let run = ready(&mut diffs, profile);
+        assert_eq!(diffs.mass_deletion(profile, run).unwrap(), None);
+        diffs.begin_sync(profile, run).unwrap();
+        assert!(matches!(
+            diffs.mass_deletion(profile, run),
+            Err(DiffsError::Busy)
+        ));
     }
 
     #[test]

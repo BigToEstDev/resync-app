@@ -30,13 +30,15 @@ struct SyncProgressEvent {
 /// as the settings say. Not unless every folder of the profile is there - nothing is created. The diff is forgotten after it - also when it fails: the folders changed.
 /// Two ways the baseline is written after it - what was done, the rest as it was.
 /// `diffStale` - the profile's folders or direction are no longer the ones of the diff; `diffOutdated` -
-/// the folders changed since the diff, nothing is done.
+/// the folders changed since the diff, nothing is done; `massDeletion` - the sync deletes or replaces much of
+/// a side and the settings warn of it: nothing is done unless `massDeletionConfirmed`.
 #[tauri::command]
 pub async fn sync_run(
     app: AppHandle,
     state: State<'_, AppState>,
     id: String,
     run: RunId,
+    mass_deletion_confirmed: bool,
 ) -> Result<SyncReport, CommandError> {
     let id = ProfileId::parse(&id).ok_or(CommandError::NotFound)?;
     let presets = state.presets.clone();
@@ -48,6 +50,7 @@ pub async fn sync_run(
     let global = settings.filter.folders;
     blocking(move || Ok(check_ready(&ready, &global)?)).await?;
     let naming = settings.version_naming;
+    let warn_mass_deletion = settings.mass_deletion_warning && !mass_deletion_confirmed;
     let disposer: Box<dyn Disposer> = match (pair.deletion, pair.versions.clone()) {
         (DeletionMode::Permanent, _) => Box::new(PermanentDisposer),
         (DeletionMode::Trash, _) => Box::new(TrashDisposer::new(SystemBin)),
@@ -57,6 +60,13 @@ pub async fn sync_run(
         // The check above refuses it
         (DeletionMode::Versioning, None) => return Err(CommandError::VersionsNotChosen),
     };
+
+    if warn_mass_deletion {
+        let diffs = state.diffs.clone();
+        if let Some(count) = blocking(move || Ok(lock(&diffs).mass_deletion(id, run)?)).await? {
+            return Err(CommandError::MassDeletion { count });
+        }
+    }
 
     let job = lock(&state.diffs).begin_sync(id, run)?;
     let roots = job.tree.roots();

@@ -68,6 +68,10 @@ pub enum CommandError {
     DiffOutdated {
         changed: u64,
     },
+    /// The sync deletes or replaces `count` files - much of a side: it waits to be confirmed.
+    MassDeletion {
+        count: u64,
+    },
     Unexpected,
 }
 

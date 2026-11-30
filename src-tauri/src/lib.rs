@@ -39,6 +39,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            commands::app::app_info,
             commands::diff::diff_build,
             commands::diff::diff_get,
             commands::diff::diff_children,

@@ -1,5 +1,6 @@
 //! The typed commands the UI calls through `invoke`, one file per area.
 
+pub mod app;
 pub mod diff;
 pub mod filter;
 pub mod presets;

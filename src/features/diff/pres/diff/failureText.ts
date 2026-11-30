@@ -45,8 +45,10 @@ export function failureText(
       return t("error_diff_stale");
     case "syncBusy":
       return t("error_sync_busy");
+    // A mass deletion is asked about in its dialog, never shown as a failure
     case "cancelled":
     case "diffNotReady":
+    case "massDeletion":
     case "unexpected":
       return t("common:error_unexpected");
   }

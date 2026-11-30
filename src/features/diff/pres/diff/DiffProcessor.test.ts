@@ -133,12 +133,20 @@ class FakeRepository implements DiffRepository {
 class FakeSyncs implements SyncRepository {
   cancelled: string[] = [];
   runs: number[] = [];
+  /** Whether each run was confirmed to delete much. */
+  confirmed: boolean[] = [];
   private onProgress: (progress: SyncProgress) => void = () => {};
   private settle: { resolve: (report: SyncReport) => void; reject: (e: unknown) => void } | null =
     null;
 
-  run = (_id: string, run: number, onProgress: (progress: SyncProgress) => void) => {
+  run = (
+    _id: string,
+    run: number,
+    massDeletionConfirmed: boolean,
+    onProgress: (progress: SyncProgress) => void,
+  ) => {
     this.runs.push(run);
+    this.confirmed.push(massDeletionConfirmed);
     this.onProgress = onProgress;
     return new Promise<SyncReport>((resolve, reject) => {
       this.settle = { resolve, reject };
@@ -497,6 +505,68 @@ describe("DiffProcessor", () => {
     });
     expect(activity.profileId).toBeNull();
     expect(log.logged).toEqual([]);
+  });
+
+  it("a mass deletion keeps the diff shown and syncs it once confirmed", async () => {
+    const { processor, repository, syncs, log } = await started();
+    await built(processor, repository);
+    const shown = processor.container.state.status;
+
+    const syncing = processor.sync();
+    syncs.fail(new DiffFailure("massDeletion", null, undefined, 40));
+    await syncing;
+
+    expect(processor.container.state.status).toEqual(shown);
+    expect(processor.container.state.dialog).toMatchObject({
+      type: "massDeletion",
+      count: 40,
+      run: 1,
+    });
+    expect(processor.treeView(1)).not.toBeNull();
+    expect(log.logged).toEqual([]);
+
+    const confirmed = processor.confirmMassDeletion();
+    expect(processor.container.state).toMatchObject({ status: { type: "syncing" }, dialog: null });
+    syncs.finish({ done: 40, failures: [], cancelled: false });
+    await confirmed;
+
+    expect(syncs.runs).toEqual([1, 1]);
+    expect(syncs.confirmed).toEqual([false, true]);
+    expect(processor.container.state.status).toEqual({ type: "idle" });
+  });
+
+  it("a mass deletion not confirmed leaves the shown diff as it is", async () => {
+    const { processor, repository, syncs } = await started();
+    await built(processor, repository);
+    const shown = processor.container.state.status;
+
+    const syncing = processor.sync();
+    syncs.fail(new DiffFailure("massDeletion", null, undefined, 40));
+    await syncing;
+    await processor.cancelMassDeletion();
+
+    expect(processor.container.state).toMatchObject({ status: shown, dialog: null });
+    expect(repository.cancelled).toEqual([]);
+    expect(syncs.runs).toEqual([1]);
+  });
+
+  it("with the differences off, a mass deletion not confirmed forgets the diff", async () => {
+    const { processor, repository, syncs } = await started();
+    processor.setShowDiff(false);
+
+    const going = processor.syncDirectly();
+    repository.finish();
+    await settled();
+    syncs.fail(new DiffFailure("massDeletion", null, undefined, 40));
+    await going;
+
+    expect(processor.container.state).toMatchObject({
+      status: { type: "idle" },
+      dialog: { type: "massDeletion", count: 40, root: null, run: 1 },
+    });
+    await processor.cancelMassDeletion();
+    expect(processor.container.state.dialog).toBeNull();
+    expect(repository.cancelled).toEqual([PROFILE]);
   });
 
   it("does not sync nothing, and keeps the diff while it syncs", async () => {

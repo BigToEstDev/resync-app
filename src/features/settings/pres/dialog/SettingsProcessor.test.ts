@@ -68,6 +68,7 @@ describe("SettingsProcessor", () => {
       language: "ru",
       deletion: "versioning",
       versionNaming: "timestampFile",
+      massDeletionWarning: false,
     };
     const { processor } = await started(new FakeRepository(saved));
     expect(processor.container.state).toMatchObject({

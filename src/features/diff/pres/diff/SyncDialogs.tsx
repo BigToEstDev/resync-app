@@ -11,6 +11,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Dialog,
   DialogContent,
@@ -25,7 +26,10 @@ import type { SyncFailure } from "../../domain/SyncReport";
 import type { DiffProcessor } from "./DiffProcessor";
 import type { DiffDialog } from "./DiffState";
 
-/** The dialogs of a sync: what failed in it, or that it did not start - the folders changed. */
+/**
+ * The dialogs of a sync: what failed in it, that it did not start - the folders changed, or whether to
+ * delete or replace much of a side.
+ */
 export function SyncDialogs({
   dialog,
   processor,
@@ -43,6 +47,11 @@ export function SyncDialogs({
         open={dialog?.type === "outdated"}
         onShowDifferences={() => void processor.build()}
         onClose={() => processor.closeDialog()}
+      />
+      <MassDeletionDialog
+        count={dialog?.type === "massDeletion" ? dialog.count : null}
+        onConfirm={() => void processor.confirmMassDeletion()}
+        onClose={() => void processor.cancelMassDeletion()}
       />
     </>
   );
@@ -110,5 +119,28 @@ function OutdatedDialog({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+/** The sync deletes or replaces `count` files - much of a side. Open while `count` is not null. */
+function MassDeletionDialog({
+  count,
+  onConfirm,
+  onClose,
+}: {
+  count: number | null;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation("diff");
+
+  return (
+    <ConfirmDialog
+      open={count !== null}
+      title={t("mass_deletion_title")}
+      description={t("mass_deletion_description", { count: count ?? 0 })}
+      onConfirm={onConfirm}
+      onClose={onClose}
+    />
   );
 }

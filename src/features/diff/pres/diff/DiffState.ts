@@ -22,8 +22,15 @@ export type DiffStatus =
   | { type: "syncing"; root: DiffNode | null; run: number; progress: SyncProgress }
   | { type: "failed"; kind: DiffFailureKind; path: string | null };
 
-/** The failures of the last sync; the folders changed since the diff - the sync did not start. */
-export type DiffDialog = { type: "failures"; failures: SyncFailure[] } | { type: "outdated" };
+/**
+ * The failures of the last sync; the folders changed since the diff - the sync did not start; the sync
+ * deletes or replaces `count` files - it waits to be confirmed, then syncs the diff `run` (`root` - the
+ * tree shown, `null` - none).
+ */
+export type DiffDialog =
+  | { type: "failures"; failures: SyncFailure[] }
+  | { type: "outdated" }
+  | { type: "massDeletion"; count: number; root: DiffNode | null; run: number };
 
 export interface DiffState {
   status: DiffStatus;

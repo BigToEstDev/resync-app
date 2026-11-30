@@ -12,6 +12,7 @@ interface SettingsDto {
   language: string | null;
   deletion: AppSettings["deletion"];
   versionNaming: AppSettings["versionNaming"];
+  massDeletionWarning: boolean;
 }
 
 // A language the app no longer has (a file of another version) - the system's

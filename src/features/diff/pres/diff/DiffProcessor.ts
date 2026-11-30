@@ -404,13 +404,40 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
     return this.container.launch((scope) => this.runSync(scope, root, run));
   }
 
-  /** Syncs the diff `run`; `root` - the tree shown meanwhile, `null` - none. */
+  /**
+   * The mass deletion asked about is confirmed: the diff is synced. Ignored unless the question is open.
+   */
+  confirmMassDeletion(): Promise<void> {
+    const { dialog } = this.container.state;
+    if (dialog?.type !== "massDeletion") return Promise.resolve();
+    const { root, run } = dialog;
+    this.container.reduce((s) => ({ ...s, dialog: null }));
+    return this.container.launch((scope) => this.runSync(scope, root, run, true));
+  }
+
+  /**
+   * The mass deletion asked about is not done: the shown diff stays; synced without showing it - the
+   * diff is forgotten.
+   */
+  cancelMassDeletion(): Promise<void> {
+    const { dialog } = this.container.state;
+    if (dialog?.type !== "massDeletion") return Promise.resolve();
+    this.closeDialog();
+    return dialog.root === null ? this.reset() : Promise.resolve();
+  }
+
+  /**
+   * Syncs the diff `run`; `root` - the tree shown meanwhile, `null` - none. Deleting or replacing much of
+   * a side, it asks first unless `massDeletionConfirmed`.
+   */
   private async runSync(
     scope: LaunchScope<DiffState, NoEffect>,
     root: DiffNode | null,
     run: number,
+    massDeletionConfirmed = false,
   ): Promise<void> {
     const request = ++this.request;
+    const before = this.container.state.status;
 
     this.activity.begin(this.profileId);
     scope.reduce((s) => ({
@@ -418,12 +445,17 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
       status: { type: "syncing", root, run, progress: NO_SYNC_PROGRESS },
     }));
     try {
-      const report = await this.syncs.run(this.profileId, run, (progress) => {
-        if (request !== this.request) return;
-        scope.reduce((s) =>
-          s.status.type === "syncing" ? { ...s, status: { ...s.status, progress } } : s,
-        );
-      });
+      const report = await this.syncs.run(
+        this.profileId,
+        run,
+        massDeletionConfirmed,
+        (progress) => {
+          if (request !== this.request) return;
+          scope.reduce((s) =>
+            s.status.type === "syncing" ? { ...s, status: { ...s.status, progress } } : s,
+          );
+        },
+      );
       this.forgetTree();
       scope.reduce((s) => ({
         ...s,
@@ -434,8 +466,17 @@ export class DiffProcessor implements Processor<DiffState, NoEffect> {
         dialog: report.failures.length > 0 ? { type: "failures", failures: report.failures } : null,
       }));
     } catch (error) {
+      const { kind, path, count } = diffFailureOf(error);
+      // Nothing done, the diff is ready still: shown again as it was
+      if (kind === "massDeletion") {
+        scope.reduce((s) => ({
+          ...s,
+          status: before.type === "ready" ? before : { type: "idle" },
+          dialog: { type: "massDeletion", count: count ?? 0, root, run },
+        }));
+        return;
+      }
       this.forgetTree();
-      const { kind, path } = diffFailureOf(error);
       if (kind === "unexpected") this.errorLog.unexpected("diff.sync", error);
       scope.reduce((s) => ({
         ...s,

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import {
   DELETION_MODES,
@@ -31,7 +32,7 @@ const NAMING_KEYS = {
 
 /**
  * How the sync works: the files are compared by their time and size - the only way there is (docs:
- * plan/steps/arc/step_4.md, П 1); where the deleted and the replaced files go - for new profiles, or for
+ * plan/steps/arc/step_4.md, П 1); whether a sync deleting much of a side asks first; where the deleted and the replaced files go - for new profiles, or for
  * all of them at once - and how the versions are named.
  */
 export function SyncSection({
@@ -50,6 +51,14 @@ export function SyncSection({
         <span className="inline-flex h-8 items-center rounded-lg bg-secondary px-2.5 text-sm font-medium text-secondary-foreground">
           {t("compare_time_size")}
         </span>
+      </SettingCard>
+
+      <SettingCard title={t("mass_deletion_title")} description={t("mass_deletion_description")}>
+        <Switch
+          aria-label={t("mass_deletion_title")}
+          checked={settings.massDeletionWarning}
+          onCheckedChange={(massDeletionWarning) => void processor.change({ massDeletionWarning })}
+        />
       </SettingCard>
 
       <SettingCard title={t("deletion_title")} description={t("deletion_description")} stacked>

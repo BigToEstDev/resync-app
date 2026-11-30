@@ -16,6 +16,7 @@ export class TauriSyncRepository implements SyncRepository {
   async run(
     profileId: string,
     run: number,
+    massDeletionConfirmed: boolean,
     onProgress: (progress: SyncProgress) => void,
   ): Promise<SyncReport> {
     // Listening before the sync starts: no progress of it is missed
@@ -25,7 +26,11 @@ export class TauriSyncRepository implements SyncRepository {
       onProgress({ itemsDone, itemsTotal, bytesDone, bytesTotal });
     });
     try {
-      return await invokeCommand<SyncReport>("sync_run", { id: profileId, run }, toDiffFailure);
+      return await invokeCommand<SyncReport>(
+        "sync_run",
+        { id: profileId, run, massDeletionConfirmed },
+        toDiffFailure,
+      );
     } finally {
       unlisten();
     }

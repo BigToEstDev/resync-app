@@ -9,6 +9,8 @@ resolver = "3"
 # `tauri.conf.json`); the tag of a release is `v` + it (`.github/workflows/release.yml`)
 version = "1.0.0"
 edition = "2024"
+# The oldest Rust the workspace builds with - bumped together with rust-toolchain.toml
+rust-version = "1.98"
 license = "GPL-3.0-only"
 # What the app tells of itself in the settings, "About" (`src-tauri/src/commands/app.rs`): public addresses
 repository = "https://github.com/BigToEstDev/resync-app"

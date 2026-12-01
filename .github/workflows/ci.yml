@@ -14,8 +14,10 @@ on:
 permissions:
   contents: read
 
+# By the caller too: called from release.yml, github.workflow is "Release" - the tests of a release do not cancel
+# the CI of the same push (and are not cancelled by it)
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:

@@ -6,7 +6,8 @@
 # Run by hand, it only builds the chosen platforms: the files are artifacts of the run, no release.
 #
 # Re-run: a draft is refreshed (its files replaced); a published release is never touched - the run fails.
-# The libraries and their licenses - resync-<version>-THIRD_PARTY_LICENSES.txt (the link of "About").
+# The files of a release are gathered in release/ (dist/ is the built UI). The libraries and their licenses -
+# resync-<version>-THIRD_PARTY_LICENSES.txt (the link of "About").
 # The names of the files - resync-<version>-<platform>-<arch>.<ext>: the site (resync-web) tells the platform by the
 # extension. Actions are pinned by commit SHA; only the publish job may write.
 name: Release
@@ -135,7 +136,7 @@ jobs:
         env:
           FILES: ${{ matrix.files }}
         run: |
-          mkdir dist
+          mkdir release
           for spec in $FILES; do
             dir=${spec%%/*}
             rest=${spec#*/}
@@ -146,13 +147,13 @@ jobs:
               echo "::error::Expected one .$ext in bundle/$dir, found: ${files[*]}"
               exit 1
             fi
-            cp "${files[0]}" "dist/resync-$VERSION-$suffix"
+            cp "${files[0]}" "release/resync-$VERSION-$suffix"
           done
-          ls -l dist
+          ls -l release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.platform }}
-          path: dist/*
+          path: release/*
           if-no-files-found: error
 
   # The libraries of the release and their licenses (scripts/third-party-licenses.mjs): the npm packages of the UI and
@@ -177,11 +178,11 @@ jobs:
         with:
           tool: cargo-about@0.9.3
       - run: npm ci
-      - run: node scripts/third-party-licenses.mjs "dist/resync-$VERSION-THIRD_PARTY_LICENSES.txt"
+      - run: node scripts/third-party-licenses.mjs "release/resync-$VERSION-THIRD_PARTY_LICENSES.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: licenses
-          path: dist/*
+          path: release/*
           if-no-files-found: error
 
   publish:
@@ -204,14 +205,14 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: dist
+          path: release
           merge-multiple: true
       - name: SHA256SUMS
-        working-directory: dist
+        working-directory: release
         run: sha256sum -- * > SHA256SUMS && cat SHA256SUMS
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/*
+          subject-path: release/*
       - name: Notes
         run: |
           {
@@ -242,8 +243,8 @@ jobs:
               exit 1
             fi
             gh release edit "$TAG" -R "$REPO" --title "ReSync $VERSION" --notes-file notes.md
-            gh release upload "$TAG" -R "$REPO" --clobber dist/*
+            gh release upload "$TAG" -R "$REPO" --clobber release/*
           else
             gh release create "$TAG" -R "$REPO" --draft --verify-tag --title "ReSync $VERSION" \
-              --notes-file notes.md dist/*
+              --notes-file notes.md release/*
           fi

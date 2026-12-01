@@ -29,10 +29,10 @@ Built and tested on Windows x86_64. The macOS and Linux builds are not tested ye
 
 ## Building
 
-| Tool    | Version       |
-| ------- | ------------- |
-| Rust    | 1.98 or newer |
-| Node.js | 22 or newer   |
+| Tool    | Version                        |
+| ------- | ------------------------------ |
+| Rust    | 1.98.1 (`rust-toolchain.toml`) |
+| Node.js | 22 (`.node-version`)           |
 
 The system libraries Tauri needs on each platform are listed in the
 [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).

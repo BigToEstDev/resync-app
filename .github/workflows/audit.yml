@@ -1,0 +1,44 @@
+# Advisories of the dependencies: RustSec for Cargo.lock, npm for package-lock.json. Weekly - advisories appear for
+# versions already in the locks - and on every change of the dependencies. Only vulnerabilities fail it: the warnings
+# of cargo audit (unmaintained, unsound, yanked) come with Tauri and its GTK stack and new ones keep appearing - they
+# are shown in the log, neither denied nor ignored. npm - only what ships in the app (`--omit=dev`): the build tools
+# do not reach the users.
+name: Audit
+
+on:
+  schedule:
+    - cron: "29 5 * * 1"
+  push:
+    branches: [main]
+    paths: ["Cargo.toml", "Cargo.lock", "**/Cargo.toml", "package.json", "package-lock.json"]
+  pull_request:
+    paths: ["Cargo.toml", "Cargo.lock", "**/Cargo.toml", "package.json", "package-lock.json"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cargo:
+    name: cargo audit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-audit@0.23.0
+      - run: cargo audit
+
+  npm:
+    name: npm audit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - run: npm audit --omit=dev

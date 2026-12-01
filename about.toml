@@ -1,0 +1,34 @@
+# The crates the app links and their licenses - `cargo about generate`, for the text attached to a release
+# (THIRD_PARTY_LICENSES, scripts/third-party-licenses.mjs; the npm packages of the UI are checked against the same
+# list). A license not listed fails the run: the app is GPL-3.0-only, a library under a license that does not go
+# with it must be seen before a release. Add one only after checking that it goes with GPL-3.0.
+accepted = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "MIT-0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "CC0-1.0",
+    # Zero-clause BSD: no conditions at all - goes with GPL-3.0 (tslib of the UI)
+    "0BSD",
+    "MPL-2.0",
+    "GPL-3.0-only",
+]
+
+# The platforms of the release
+targets = [
+    "x86_64-pc-windows-msvc",
+    "aarch64-apple-darwin",
+    "x86_64-unknown-linux-gnu",
+]
+
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+
+# The crates of the app itself are not libraries of others
+[private]
+ignore = true

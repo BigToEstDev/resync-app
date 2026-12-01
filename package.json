@@ -1,7 +1,6 @@
 {
   "name": "resync-app",
   "private": true,
-  "version": "0.1.0",
   "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
@@ -14,7 +13,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "tsc && eslint . && prettier --check . && vitest run"
+    "check": "tsc && eslint . && prettier --check . && vitest run",
+    "licenses": "node scripts/third-party-licenses.mjs target/licenses/THIRD_PARTY_LICENSES.txt"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

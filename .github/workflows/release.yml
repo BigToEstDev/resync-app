@@ -6,6 +6,7 @@
 # Run by hand, it only builds the chosen platforms: the files are artifacts of the run, no release.
 #
 # Re-run: a draft is refreshed (its files replaced); a published release is never touched - the run fails.
+# The libraries and their licenses - resync-<version>-THIRD_PARTY_LICENSES.txt (the link of "About").
 # The names of the files - resync-<version>-<platform>-<arch>.<ext>: the site (resync-web) tells the platform by the
 # extension. Actions are pinned by commit SHA; only the publish job may write.
 name: Release
@@ -154,9 +155,38 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # The libraries of the release and their licenses (scripts/third-party-licenses.mjs): the npm packages of the UI and
+  # the crates; a license not accepted in about.toml fails the release
+  licenses:
+    name: licenses of the libraries
+    needs: check
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Toolchain of rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-about@0.9.3
+      - run: npm ci
+      - run: node scripts/third-party-licenses.mjs "dist/resync-$VERSION-THIRD_PARTY_LICENSES.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: licenses
+          path: dist/*
+          if-no-files-found: error
+
   publish:
     name: draft release
-    needs: [check, build]
+    needs: [check, build, licenses]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     permissions:
@@ -200,6 +230,7 @@ jobs:
             echo "## Build"
             echo
             echo "- Every file is in \`SHA256SUMS\` and has a build provenance attestation: \`gh attestation verify <file> -R $REPO\`."
+            echo "- The libraries of the app and their licenses: \`resync-$VERSION-THIRD_PARTY_LICENSES.txt\`."
           } > notes.md
           cat notes.md
       # A draft is refreshed; a published release is left alone and the run fails

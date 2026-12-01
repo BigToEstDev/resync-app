@@ -12,6 +12,8 @@ edition = "2024"
 # The oldest Rust the workspace builds with - bumped together with rust-toolchain.toml
 rust-version = "1.98"
 license = "GPL-3.0-only"
+# Not published to crates.io - an app, not libraries (`cargo about` leaves them out of the third-party list)
+publish = false
 # What the app tells of itself in the settings, "About" (`src-tauri/src/commands/app.rs`): public addresses
 repository = "https://github.com/BigToEstDev/resync-app"
 homepage = "https://bigtoestdev.github.io/resync"

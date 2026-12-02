@@ -2,7 +2,21 @@
 
 A desktop app for syncing folders, for Windows, macOS and Linux.
 
-Status: in development, no releases yet.
+[![CI](https://github.com/BigToEstDev/resync-app/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BigToEstDev/resync-app/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/BigToEstDev/resync-app)](https://github.com/BigToEstDev/resync-app/releases/latest)
+[![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
+
+## Download
+
+Get the installers from the [latest release](https://github.com/BigToEstDev/resync-app/releases/latest).
+
+| Platform | Installers          | Architecture  |
+| -------- | ------------------- | ------------- |
+| Windows  | `.exe` or `.msi`    | x86-64        |
+| macOS    | `.dmg`              | Apple silicon |
+| Linux    | `.AppImage`, `.deb` | x86-64        |
+
+The installers are unsigned. See the release notes for installation instructions.
 
 ## Features
 
@@ -17,7 +31,7 @@ Status: in development, no releases yet.
 
 ## Platforms
 
-Built and tested on Windows x86_64. The macOS and Linux builds are not tested yet.
+CI builds installers for all three platforms. ReSync has been tested on Windows x86-64.
 
 ## Repository layout
 

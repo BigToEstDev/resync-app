@@ -112,7 +112,7 @@ jobs:
           persist-credentials: false
       # The system libraries of Tauri on Linux (v2.tauri.app/start/prerequisites); patchelf - for the AppImage
       - if: matrix.platform == 'linux'
-        uses: awalsh128/cache-apt-pkgs-action@009d70260b0f2e115cfa77447f8bd04c8e797064 # v2.0.0
+        uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
         with:
           packages: libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
           version: 1

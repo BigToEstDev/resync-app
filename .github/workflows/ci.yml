@@ -32,7 +32,7 @@ jobs:
         with:
           persist-credentials: false
       # The system libraries of Tauri on Linux (v2.tauri.app/start/prerequisites), cached between runs
-      - uses: awalsh128/cache-apt-pkgs-action@009d70260b0f2e115cfa77447f8bd04c8e797064 # v2.0.0
+      - uses: awalsh128/cache-apt-pkgs-action@e2386ded6683564b40299d8b8e2ecd74275cd899 # v2.1.0
         with:
           packages: libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
           version: 1
